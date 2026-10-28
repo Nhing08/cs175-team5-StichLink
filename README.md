@@ -1,1 +1,1 @@
-# cs175-team5-StichLink
+# CS 175 - Team5 - StichLink
