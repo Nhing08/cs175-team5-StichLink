@@ -1,0 +1,27 @@
+rules_version = '2';
+
+// Phase 1: public catalog and authenticated ownership boundaries. Staff access is expanded after Firebase Auth roles are wired.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isStaff() { return signedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'staff'; }
+    function owns(field) { return signedIn() && resource.data[field] == request.auth.uid; }
+    match /orders/{orderId} {
+      allow create: if signedIn() && request.resource.data.customerId == request.auth.uid;
+      allow read: if signedIn() && (isStaff() || resource.data.customerId == request.auth.uid);
+      allow update: if signedIn() && (isStaff() || (resource.data.customerId == request.auth.uid && request.resource.data.status == resource.data.status && request.resource.data.price == resource.data.price && request.resource.data.pickup == resource.data.pickup));
+      allow delete: if isStaff();
+    }
+    match /services/{serviceId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /shops/{shopId}/services/{serviceId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /profiles/{userId} {
+      allow read, write: if signedIn() && userId == request.auth.uid;
+    }
+  }
+}
