@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'StitchLink — Alterations, connected',
-  description: 'A convenient clothing alteration service that solves customers\' problems, offering upfront flat pricing, pickup and return delivery, and order tracking from start to finish.',
+  title: 'StitchLink — Riverside Alterations, Connected',
+  description: 'Request clothing alterations in Riverside, upload garment photos, and securely track each order from pickup to return.',
 }
 
 export default function RootLayout({

@@ -31,7 +31,13 @@ export type OrderItem = {
   service: string
   answers: Record<string, string>
   price: number
+  quantity?: number
   photoUrl?: string
+  photos?: {
+    frontPath?: string
+    backPath?: string
+    detailPath?: string
+  }
 }
 
 export type CartItem = OrderItem & {
@@ -76,6 +82,8 @@ export type Notification = {
 
 export type Order = {
   id: string
+  ownerId?: string
+  customerId?: string
   customer: string
   email?: string
   phone?: string
@@ -101,6 +109,7 @@ export type UserProfile = {
   email: string
   phone?: string
   role: Role
+  isGuest?: boolean
 }
 
 export type Session = Pick<UserProfile, 'name' | 'email' | 'role'>

@@ -1,0 +1,608 @@
+'use client'
+
+import { FormEvent, type ReactNode, useState } from 'react'
+import useSWR from 'swr'
+import { listOrders, updateOrderStatus } from '../../database/repositories/orders'
+import { notifyOrderByEmail } from '../order-notifications'
+import type { Order, Service, Status, UserProfile } from '../types'
+import { PrivateOrderPhoto } from '../components/private-order-photo'
+import { CreateOrderPage } from './create-order'
+import { sampleServices } from '../../backend/data/sample'
+
+type View = 'dashboard' | 'orders' | 'create' | 'profile' | 'settings'
+
+type WorkspaceProps = {
+  view: View
+  profile: UserProfile
+  onNavigate: (view: View) => void
+  onLogout: () => void
+}
+
+function PageShell({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="workspace-page">
+      <section className="workspace-card"><
+        h1>{title}</h1>
+        {children}
+      </section>
+    </main>
+  )
+}
+
+function Dashboard({
+  orders,
+  onNavigate,
+  onSelect
+}: {
+  orders: Order[];
+  onNavigate: (view: View) => void;
+  onSelect: (order: Order) => void
+}) {
+  const counts = {
+    total: orders.length,
+    progress: orders.filter(order => order.status === 'In Progress').length,
+    ready: orders.filter(order => order.status === 'Ready for Return').length,
+    completed: orders.filter(order => order.status === 'Completed').length,
+  }
+
+  const metrics: [string, number][] = [
+    ['Total Orders', counts.total],
+    ['In Progress', counts.progress],
+    ['Ready for Return', counts.ready],
+    ['Completed', counts.completed],
+  ]
+
+  return (
+    <PageShell title="Dashboard">
+      <div className="metric-grid">
+        {metrics.map(([label, value]) => (
+          <article className="metric-card" key={label}>
+            <span>{label}</span>
+            <strong>{value}</strong>
+          </article>
+        ))}
+      </div>
+
+      <div className="section-heading">
+        <h2>Recent Orders</h2>
+        <button
+          className="text-button"
+          onClick={() => onNavigate('orders')}
+        >
+          View All
+        </button>
+      </div>
+
+      <div className="order-table-wrap">
+        <table className="order-table">
+          <thead>
+            <tr>
+              <th>Order #</th>
+              <th>Customer</th>
+              <th>Item</th>
+              <th>Status</th>
+              <th>Pickup</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>{orders.slice(0, 3).map(order => (
+            <tr key={order.id}>
+              <td>{order.id}</td>
+              <td>{order.customer}</td>
+              <td>{order.service}</td>
+              <td><StatusBadge status={order.status} />
+              </td>
+              <td>{order.pickup}</td>
+              <td>
+                <button
+                  className="table-action"
+                  onClick={() => onSelect(order)}
+                >
+                  Details
+                </button>
+              </td>
+            </tr>
+          ))}
+          </tbody>
+        </table>
+      </div>
+    </PageShell>
+  )
+}
+
+const workflowStatuses: Status[] = [
+  'Order Received',
+  'In Progress',
+  'Ready for Return',
+  'Completed'
+]
+
+function StatusBadge({ status }: { status: Status }) {
+  return (
+    <span
+      className={`status-badge status-${status.toLowerCase().replaceAll(' ', '-')}`}
+    >
+      {status}
+    </span>
+  )
+}
+
+function Orders({
+  orders,
+  selectedOrder,
+  onSelect,
+  onBack,
+  onStatusChange,
+  actionError
+}: {
+  orders: Order[];
+  selectedOrder?: Order;
+  onSelect: (order: Order) => void;
+  onBack: () => void;
+  onStatusChange: (ownerId: string, id: string, status: Status) => void;
+  actionError: string
+}) {
+  return (
+    <PageShell title="Orders">
+      {actionError && (
+        <p className="form-error" role="alert">
+          {actionError}
+        </p>
+      )}
+
+      <div className={`orders-layout${selectedOrder ? ' has-selection' : ''}`}>
+        <aside className="order-list" aria-label="Orders">
+          {orders.map(order => (
+            <button className={`order-list-item${selectedOrder?.id === order.id ? ' selected' : ''}`}
+              aria-current={selectedOrder?.id === order.id ? 'true' : undefined}
+              key={`${order.ownerId}-${order.id}`}
+              onClick={() => onSelect(order)}
+            >
+              <span className="order-list-number">{order.id}</span>
+              <StatusBadge status={order.status} />
+              <small>{order.customer}</small>
+            </button>
+          ))}
+
+          {!orders.length && <div className="empty-state">No orders yet.</div>}
+        </aside>
+
+        <div className="order-detail-pane">
+          {selectedOrder ? (
+            <OrderDetails
+              key={`${selectedOrder.ownerId}-${selectedOrder.id}`}
+              order={selectedOrder}
+              onBack={onBack}
+              onStatusChange={onStatusChange}
+            />
+          ) : (
+            <div className="order-detail-placeholder">
+              Select an order to see its details.
+            </div>
+          )}</div>
+      </div>
+    </PageShell>
+  )
+}
+
+function OrderDetails({
+  order,
+  onBack,
+  onStatusChange
+}: {
+  order: Order;
+  onBack: () => void;
+  onStatusChange: (ownerId: string, id: string, status: Status) => void
+}) {
+  const statusIndex = workflowStatuses.indexOf(order.status)
+  const currentStep = statusIndex < 0 ? 0 : statusIndex
+  const nextStatus = workflowStatuses[currentStep + 1]
+  const previousStatus = workflowStatuses[currentStep - 1]
+
+  const hasPhotos = order.items?.some(
+    item =>
+      item.photos?.frontPath ||
+      item.photos?.backPath ||
+      item.photos?.detailPath
+  )
+
+  return (
+    <article className="order-details">
+      <button className="back-button" onClick={onBack}>
+        ← All orders
+      </button>
+      <div className="order-detail-heading">
+        <div>
+          <p className="eyebrow">Order details</p>
+          <h2>#{order.id}</h2>
+        </div>
+        <StatusBadge status={order.status} />
+      </div>
+
+      <ol className="status-stepper"
+        aria-label={`Order status: ${order.status}`}
+      >
+        {workflowStatuses.map((step, index) => (
+          <li className={`${index < currentStep ? 'done' : ''}${index === currentStep ? ' active' : ''}`}
+            key={step}
+          >
+            <span className="status-step-number">{index + 1}</span>
+            <span>{step}</span>
+          </li>
+        ))}
+      </ol>
+
+      <div className="detail-columns">
+        <section className="detail-card">
+          <h3>Customer</h3>
+          <p>
+            <strong>{order.customer}</strong>
+            <br />
+            {order.email || 'No email provided'}
+            {order.phone && (
+              <><br />
+                {order.phone}
+              </>
+            )}
+          </p>
+
+          <h3>Item &amp; service</h3>
+          <p>{order.garment} · {order.service}
+            <br />Pickup {order.pickup}
+          </p>
+
+          {order.notes && (
+            <p className="order-notes">
+              <strong>Notes</strong>
+              <br />
+              {order.notes}
+            </p>
+          )}
+        </section>
+
+        <section className="detail-card order-summary-card">
+          <h3>Order summary</h3>
+          <p>
+            <span>Subtotal</span>
+            <strong>${order.price.toFixed(2)}</strong>
+          </p>
+          <p>
+            <span>Tax</span>
+            <strong>${(order.price * .07).toFixed(2)}</strong>
+          </p>
+          <p className="order-total">
+            <span>Total</span>
+            <strong>${(order.price * 1.07).toFixed(2)}</strong>
+          </p>
+          <div className="status-actions">
+            <p className="status-control-label">Update order status</p>
+            <div className="status-action-buttons">
+              {previousStatus && (
+                <button className="button button-secondary"
+                  type="button"
+                  onClick={() => onStatusChange(order.ownerId ?? '', order.id, previousStatus)
+                  }
+                >
+                  Previous status
+                </button>
+              )}
+
+              {nextStatus && (
+                <button
+                  className="button button-primary"
+                  type="button"
+                  onClick={() =>
+                    onStatusChange(order.ownerId ?? '', order.id, nextStatus)
+                  }
+                >
+                  Move to {nextStatus}
+                </button>
+              )}
+
+              {!nextStatus && (
+                <span className="completion-note">This order is complete.</span>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {hasPhotos && (
+        <section className="order-photos">
+          <h3>Garment reference photos</h3>
+          {order.items?.map(item => (
+            <div className="order-photo-group" key={item.id}>
+              <strong>
+                {item.garment} · {item.service}
+              </strong>
+              {item.photos?.frontPath && (
+                <PrivateOrderPhoto
+                  path={item.photos.frontPath}
+                  alt={`${item.garment} front view`}
+                />
+              )}
+              {item.photos?.backPath && (
+                <PrivateOrderPhoto
+                  path={item.photos.backPath}
+                  alt={`${item.garment} back view`}
+                />
+              )}
+              {item.photos?.detailPath && (
+                <PrivateOrderPhoto
+                  path={item.photos.detailPath}
+                  alt={`${item.garment} repair location close-up`}
+                />
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+    </article>
+  )
+}
+
+function Profile({
+  services,
+  setServices,
+}: {
+  services: Service[]
+  setServices: (services: Service[]) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [open, setOpen] = useState(true)
+
+  function updateServiceField(
+    index: number,
+    field: keyof Service,
+    value: string
+  ) {
+    setServices(
+      services.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, [field]: value } : item
+      )
+    )
+  }
+
+  return (
+    <PageShell title="Shop Profile">
+      <div className="profile-banner">
+        <div className="profile-image">Shop&apos;s Picture</div>
+        <button
+          className="button button-secondary"
+          type="button"
+          onClick={() => setEditing(!editing)}
+        >
+          {editing ? 'Done Editing' : 'Edit Profile'}
+        </button>
+      </div>
+
+      <div className="shop-summary">
+        <div>
+          <h2>StitchLink Tailor</h2>
+          <p>Rating: 5.0</p>
+          <p>Phone: (555) 000-1234</p>
+          <p>Address: 123 Main Street</p>
+          <p>Open–Closed: 9:00 AM – 6:00 PM</p>
+        </div>
+
+        <button
+          className={open ? 'status-pill open' : 'status-pill'}
+          type="button"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? 'Open' : 'Closed'}
+        </button>
+      </div>
+
+      <div className="services-section">
+        <h2>Services &amp; Prices</h2>
+        <p className="subtitle">
+          Edit the menu for this session here. For lasting changes,
+          update the shared catalog in <code>backend/data/sample.ts</code>.
+        </p>
+
+        {services.map((service, index) => (
+          <div className="service-row" key={`${service.name}-${index}`}>
+            {editing ? (
+              <>
+                <input
+                  aria-label={`Service ${index + 1} name`}
+                  value={service.name}
+                  onChange={event =>
+                    updateServiceField(index, 'name', event.target.value)
+                  }
+                />
+                <input
+                  aria-label={`Service ${index + 1} starting price`}
+                  value={service.price}
+                  onChange={event =>
+                    updateServiceField(index, 'price', event.target.value)
+                  }
+                />
+                <input
+                  aria-label={`Service ${index + 1} turnaround`}
+                  value={service.turnaround}
+                  onChange={event =>
+                    updateServiceField(index, 'turnaround', event.target.value)
+                  }
+                />
+                <button className="table-action"
+                  type="button"
+                  onClick={() =>
+                    setServices(
+                      services.filter((_, itemIndex) => itemIndex !== index)
+                    )
+                  }
+                >
+                  Remove
+                </button>
+              </>
+            ) : (
+              <>
+                <span>{service.name}</span>
+                <span>{service.price}</span>
+                <span>{service.turnaround}</span>
+              </>
+            )}
+          </div>
+        ))}
+
+        {editing && (
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() =>
+              setServices([
+                ...services,
+                {
+                  name: 'New Service',
+                  price: 'Starting at $20',
+                  turnaround: '2–3 days'
+                },
+              ])
+            }
+          >
+            Add Service
+          </button>
+        )}
+      </div>
+    </PageShell>
+  )
+}
+
+function Settings() {
+  const [saved, setSaved] = useState(false)
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaved(true)
+  }
+
+  return (
+    <PageShell title="Settings">
+      <form className="settings-form" onSubmit={submit}>
+        <h2>Account</h2>
+        <div className="settings-grid">
+          <label>
+            Full name
+            <input defaultValue="StitchLink Tailor" />
+          </label>
+          <label>
+            Email
+            <input type="email" defaultValue="shop@stitchlink.com" />
+          </label>
+          <label>
+            Phone
+            <input defaultValue="(555) 000-1234" />
+          </label>
+          <label>
+            Address
+            <input defaultValue="123 Main Street" />
+          </label>
+        </div>
+        <h2>Notifications</h2>
+        <label className="checkbox-row">
+          <input type="checkbox" defaultChecked /> Email me when an order status changes
+        </label>
+        <label className="checkbox-row">
+          <input type="checkbox" defaultChecked /> Email me when a new order is created
+        </label>
+        <button className="button button-primary" type="submit">Save Changes
+        </button>
+
+        {saved && (
+          <p className="success-message" role="status">
+            Settings updated successfully.
+          </p>
+        )}
+      </form>
+    </PageShell>
+  )
+}
+
+export function Workspace({
+  view,
+  profile,
+  onNavigate,
+  onLogout,
+}: WorkspaceProps) {
+  const [services, setServices] = useState(sampleServices)
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
+
+  const {
+    data: orders = [],
+    error,
+    isLoading,
+    mutate
+  } = useSWR(`shop-orders-${profile.id}`, () => listOrders(profile.id, 'shop'))
+
+  const selectedOrder = orders.find(order => order.id === selectedOrderId)
+
+  function openOrder(order: Order) {
+    setSelectedOrderId(order.id)
+    onNavigate('orders')
+  }
+
+  async function updateStatus(ownerId: string, id: string, status: Status) {
+    setActionError('')
+    try {
+      await updateOrderStatus(ownerId, id, status)
+      await mutate()
+    } catch {
+      setActionError('The order status could not be saved. Please try again.')
+      return
+    }
+
+    try {
+      await notifyOrderByEmail('status', id, ownerId)
+    } catch {
+      setActionError('The status was saved, but we could not send the customer email.')
+    }
+  }
+
+  const loadingTitle = view === 'orders' ? 'Orders' : 'Dashboard'
+
+  if (error) {
+    return (
+      <PageShell title={loadingTitle}>
+        <p className="form-error" role="alert">
+          Orders could not be loaded from Firebase.
+        </p>
+      </PageShell>
+    )
+  }
+
+  if (isLoading) {
+    return (
+      <PageShell title={view === 'orders' ? 'Orders' : 'Dashboard'}>
+        <p role="status">Loading saved orders…</p>
+      </PageShell>
+    )
+  }
+
+  if (view === 'dashboard') {
+    return (
+      <Dashboard orders={orders} onNavigate={onNavigate} onSelect={openOrder} />
+    )
+  }
+
+  if (view === 'orders') {
+    return (
+      <Orders
+        orders={orders} selectedOrder={selectedOrder}
+        onSelect={order => setSelectedOrderId(order.id)}
+        onBack={() => setSelectedOrderId(null)}
+        onStatusChange={updateStatus}
+        actionError={actionError}
+      />
+    )
+  }
+
+  if (view === 'create') return <CreateOrderPage />
+  if (view === 'profile') {
+    return <Profile services={services} setServices={setServices} />
+  }
+
+  if (view === 'settings') return <Settings />
+  return <Dashboard orders={orders} onNavigate={onNavigate} onSelect={openOrder} />
+}

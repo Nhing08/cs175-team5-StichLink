@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Phase 1: public catalog and authenticated ownership boundaries. Staff access is expanded after Firebase Auth roles are wired.
+// Orders live under each user document; staff order access is gated by the Firebase user role.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -20,6 +20,47 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isStaff();
     }
+    match /users/{userId} {
+      allow read: if signedIn() && (userId == request.auth.uid || isStaff());
+      allow create: if signedIn() && userId == request.auth.uid && request.resource.data.role == 'customer';
+      allow update: if signedIn() && userId == request.auth.uid && request.resource.data.role == resource.data.role;
+      allow delete: if false;
+
+      match /orders/{orderId} {
+        allow create: if signedIn()
+          && userId == request.auth.uid
+          && request.resource.data.id == orderId
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.customerId == request.auth.uid
+          && request.resource.data.status == 'Order Received';
+        allow read: if signedIn() && (userId == request.auth.uid || isStaff());
+        allow update: if isStaff()
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.customerId == resource.data.customerId;
+        allow delete: if isStaff();
+      }
+    }
+    match /publicTracking/{orderId} {
+      allow get: if true;
+      allow create: if signedIn()
+        && request.resource.data.id == orderId
+        && request.resource.data.status in [
+          'Order Received', 'Pickup Scheduled', 'Picked Up', 'In Progress',
+          'Ready for Return', 'Out for Delivery', 'Completed', 'Action Needed',
+          'Cancelled'
+        ]
+        && request.resource.data.keys().hasOnly([
+          'id', 'status', 'service', 'garment', 'pickup', 'updatedAt'
+        ]);
+      allow update: if signedIn() && isStaff()
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.keys().hasOnly([
+          'id', 'status', 'service', 'garment', 'pickup', 'updatedAt'
+        ]);
+      allow delete: if signedIn() && isStaff();
+    }
+
     match /profiles/{userId} {
       allow read, write: if signedIn() && userId == request.auth.uid;
     }
