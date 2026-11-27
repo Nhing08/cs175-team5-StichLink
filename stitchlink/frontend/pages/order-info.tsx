@@ -9,6 +9,27 @@ type OrderInfoPageProps = {
   onBack: () => void
 }
 
+function formatDate(value: unknown): string {
+  if (value == null || value === '') return 'To be confirmed'
+  if (typeof value === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value))
+      return new Date(`${value}T00:00:00`).toLocaleDateString()
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value))
+      return new Date(value).toLocaleDateString()
+    return value // already a display string like "Tue, Dec 3"
+  }
+  if (typeof value === 'number') return new Date(value).toLocaleDateString()
+  if (value instanceof Date) return value.toLocaleDateString()
+  if (
+    typeof value === 'object' &&
+    typeof (value as { toDate?: unknown }).toDate === 'function'
+  )
+    return (value as { toDate: () => Date }).toDate().toLocaleDateString()
+  return 'To be confirmed'
+}
+
+const money = (n?: number) => `$${Number(n ?? 0).toFixed(2)}`
+
 export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
   const currentStep = statusIndex(order.status)
 
@@ -39,23 +60,27 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
             >
               {step}
             </span>
-          ))}</div>
+          ))}
+        </div>
 
         <div className="order-info-grid">
           <section>
             <h2>Order and pickup</h2>
             <dl>
+              <dt>Name for the order</dt>
+              <dd>{order.customer ?? contactName}</dd>
+
               <dt>Status</dt>
               <dd>{order.status}</dd>
 
               <dt>Order date</dt>
-              <dd>{order.orderDate ?? 'To be confirmed'}</dd>
+              <dd>{formatDate(order.orderDate)}</dd>
 
               <dt>Pickup date</dt>
-              <dd>{order.pickupWindow?.date ?? order.pickup}</dd>
+              <dd>{formatDate(order.pickupWindow?.date ?? order.pickup)}</dd>
 
               <dt>Estimated return</dt>
-              <dd>{order.estimatedReturn ?? 'To be confirmed'}</dd>
+              <dd>{formatDate(order.estimatedReturn)}</dd>
             </dl>
           </section>
 
@@ -84,7 +109,8 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
                 key={item.id || `${item.service}-${index}`}
               >
                 <div>
-                  <h3>{item.garment} · {item.service}
+                  <h3>
+                    {item.garment} · {item.service}
                   </h3>
                   <p>{item.material ?? 'Material not specified'}</p>
 
@@ -126,23 +152,25 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
                   )}
                 </div>
 
-                <strong>${item.price.toFixed(2)}</strong>
+                <strong>{money(item.price)}</strong>
               </article>
             ))
           ) : (
             <article className="cart-item">
               <div>
-                <h3>{order.garment} · {order.service}</h3>
+                <h3>
+                  {order.garment} · {order.service}
+                </h3>
                 <p>Item details will appear here when saved with the order.</p>
               </div>
-              <strong>${order.price.toFixed(2)}</strong>
+              <strong>{money(order.price)}</strong>
             </article>
           )}
         </section>
 
         <div className="order-info-payment">
           <span>Total cost</span>
-          <strong>${order.price.toFixed(2)}</strong>
+          <strong>{money(order.price)}</strong>
           <span>Payment status</span>
           <strong>{order.paymentStatus ?? 'Unpaid'}</strong>
         </div>
