@@ -48,13 +48,17 @@ export function TrackOrderPage({
     autoLookup ? orderCode.trim().toUpperCase() : ''
   )
   const {
-    data: order,
-    error,
-    isLoading,
-  } = useSWR<PublicTrackingOrder | undefined>(
-    submittedOrderCode ? `public-tracking-${submittedOrderCode}` : null,
-    () => getPublicTrackingOrder(submittedOrderCode)
-  )
+  data: order,
+  error,
+  isLoading,
+} = useSWR<PublicTrackingOrder | undefined>(
+  submittedOrderCode ? `public-tracking-${submittedOrderCode}` : null,
+  () => getPublicTrackingOrder(submittedOrderCode),
+  {
+    refreshInterval: latest => (latest?.status === 'Completed' ? 0 : 15000),
+    revalidateOnFocus: true,
+  }
+)
   const lookupError = error
     ? 'Order tracking is temporarily unavailable. Please try again.'
     : ''
@@ -152,11 +156,12 @@ export function TrackOrderPage({
                 <li key={`${label}-${index}`}>{label}</li>
               ))}
             </ul>
-
             <p>
-              Estimated return:{' '}
-              {formatDate(currentOrder.estimatedReturn ?? currentOrder.pickup)}
+              {currentStep >= 2
+                ? `Pickup: Completed (scheduled for ${formatDate(currentOrder.pickup)})`
+                : `Pickup scheduled: ${formatDate(currentOrder.pickup)}`}
             </p>
+            <p>Estimated return: {formatDate(currentOrder.estimatedReturn)}</p>
           </div>
         )}
       </section>

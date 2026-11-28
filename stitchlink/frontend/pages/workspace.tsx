@@ -39,18 +39,14 @@ function Dashboard({
   onSelect: (order: Order) => void
 }) {
   const counts = {
-    total: orders.length,
-    progress: orders.filter(order => order.status === 'In Progress').length,
-    ready: orders.filter(order => order.status === 'Ready for Return').length,
-    completed: orders.filter(order => order.status === 'Completed').length,
-  }
+  pickup: orders.filter(order => order.status === 'Picked Up').length,
+  ready: orders.filter(order => order.status === 'Ready for Return').length,
+}
 
-  const metrics: [string, number][] = [
-    ['Total Orders', counts.total],
-    ['In Progress', counts.progress],
-    ['Ready for Return', counts.ready],
-    ['Completed', counts.completed],
-  ]
+const metrics: [string, number][] = [
+  ['Ready for Pickup', counts.pickup],
+  ['Ready for Return', counts.ready],
+]
 
   return (
     <PageShell title="Dashboard">
@@ -111,10 +107,13 @@ function Dashboard({
 }
 
 const workflowStatuses: Status[] = [
-  'Order Received',
-  'In Progress',
-  'Ready for Return',
-  'Completed'
+  "Order Received",
+  "Pickup Scheduled",
+  "Picked Up",
+  "In Progress",
+  "Ready for Return",
+  "Out for Delivery",
+  "Completed",
 ]
 
 function StatusBadge({ status }: { status: Status }) {
