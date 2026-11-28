@@ -167,7 +167,16 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
             </article>
           )}
         </section>
-
+          {(() => {
+          const itemsTotal = (order.items ?? []).reduce((sum, i) => sum + Number(i.price ?? 0), 0)
+          const fee = Number(order.price ?? 0) - itemsTotal
+          return order.items?.length && fee > 0 ? (
+            <div className="order-info-payment">
+              <span>Pickup and return fee</span>
+              <strong>{money(fee)}</strong>
+            </div>
+          ) : null
+        })()}
         <div className="order-info-payment">
           <span>Total cost</span>
           <strong>{money(order.price)}</strong>
