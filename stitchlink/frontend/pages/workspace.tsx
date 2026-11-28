@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, type ReactNode, useState } from 'react'
+import { FormEvent, type ReactNode, useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { listOrders, updateOrderStatus } from '../../database/repositories/orders'
 import { notifyOrderByEmail } from '../order-notifications'
@@ -9,7 +9,7 @@ import { PrivateOrderPhoto } from '../components/private-order-photo'
 import { CreateOrderPage } from './create-order'
 import { sampleServices } from '../../backend/data/sample'
 
-type View = 'dashboard' | 'orders' | 'create' | 'profile' | 'settings'
+type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings'
 
 type WorkspaceProps = {
   view: View
@@ -18,53 +18,91 @@ type WorkspaceProps = {
   onLogout: () => void
 }
 
+type OrderFilter = { label: string; statuses: Status[] }
+
+const pickupStatuses: Status[] = ['Pickup Scheduled', 'Picked Up']
+const returnStatuses: Status[] = ['Ready for Return', 'Out for Delivery']
+
+const workflowStatuses: Status[] = [
+  'Order Received',
+  'Pickup Scheduled',
+  'Picked Up',
+  'In Progress',
+  'Ready for Return',
+  'Out for Delivery',
+  'Completed',
+]
+
 function PageShell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="workspace-page">
-      <section className="workspace-card"><
-        h1>{title}</h1>
+      <section className="workspace-card">
+        <h1>{title}</h1>
         {children}
       </section>
     </main>
   )
 }
 
-function Dashboard({
-  orders,
-  onNavigate,
-  onSelect
-}: {
-  orders: Order[];
-  onNavigate: (view: View) => void;
-  onSelect: (order: Order) => void
-}) {
-  const counts = {
-  pickup: orders.filter(order => order.status === 'Picked Up').length,
-  ready: orders.filter(order => order.status === 'Ready for Return').length,
+function StatusBadge({ status }: { status: Status }) {
+  return (
+    <span
+      className={`status-badge status-${status.toLowerCase().replaceAll(' ', '-')}`}
+    >
+      {status}
+    </span>
+  )
 }
 
-const metrics: [string, number][] = [
-  ['Ready for Pickup', counts.pickup],
-  ['Ready for Return', counts.ready],
-]
+function Dashboard({
+  orders,
+  completedCount,
+  onNavigate,
+  onSelect,
+  onFilter,
+  onCompleted,
+}: {
+  orders: Order[]
+  completedCount: number
+  onNavigate: (view: View) => void
+  onSelect: (order: Order) => void
+  onFilter: (label: string, statuses: Status[] | null) => void
+  onCompleted: () => void
+}) {
+  const metrics: [string, number, () => void][] = [
+    ['Total Orders', orders.length, () => onFilter('Total Orders', null)],
+    [
+      'Ready for Pickup',
+      orders.filter(order => pickupStatuses.includes(order.status)).length,
+      () => onFilter('Ready for Pickup', pickupStatuses),
+    ],
+    [
+      'Ready for Return',
+      orders.filter(order => returnStatuses.includes(order.status)).length,
+      () => onFilter('Ready for Return', returnStatuses),
+    ],
+    ['Completed Orders', completedCount, onCompleted],
+  ]
 
   return (
     <PageShell title="Dashboard">
       <div className="metric-grid">
-        {metrics.map(([label, value]) => (
-          <article className="metric-card" key={label}>
+        {metrics.map(([label, value, onClick]) => (
+          <button
+            type="button"
+            className="metric-card"
+            key={label}
+            onClick={onClick}
+          >
             <span>{label}</span>
             <strong>{value}</strong>
-          </article>
+          </button>
         ))}
       </div>
 
       <div className="section-heading">
         <h2>Recent Orders</h2>
-        <button
-          className="text-button"
-          onClick={() => onNavigate('orders')}
-        >
+        <button className="text-button" onClick={() => onNavigate('orders')}>
           View All
         </button>
       </div>
@@ -81,24 +119,26 @@ const metrics: [string, number][] = [
               <th>Action</th>
             </tr>
           </thead>
-          <tbody>{orders.slice(0, 3).map(order => (
-            <tr key={order.id}>
-              <td>{order.id}</td>
-              <td>{order.customer}</td>
-              <td>{order.service}</td>
-              <td><StatusBadge status={order.status} />
-              </td>
-              <td>{order.pickup}</td>
-              <td>
-                <button
-                  className="table-action"
-                  onClick={() => onSelect(order)}
-                >
-                  Details
-                </button>
-              </td>
-            </tr>
-          ))}
+          <tbody>
+            {orders.slice(0, 3).map(order => (
+              <tr key={order.id}>
+                <td>{order.id}</td>
+                <td>{order.customer}</td>
+                <td>{order.service}</td>
+                <td>
+                  <StatusBadge status={order.status} />
+                </td>
+                <td>{order.pickup}</td>
+                <td>
+                  <button
+                    className="table-action"
+                    onClick={() => onSelect(order)}
+                  >
+                    Details
+                  </button>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -106,53 +146,63 @@ const metrics: [string, number][] = [
   )
 }
 
-const workflowStatuses: Status[] = [
-  "Order Received",
-  "Pickup Scheduled",
-  "Picked Up",
-  "In Progress",
-  "Ready for Return",
-  "Out for Delivery",
-  "Completed",
-]
-
-function StatusBadge({ status }: { status: Status }) {
-  return (
-    <span
-      className={`status-badge status-${status.toLowerCase().replaceAll(' ', '-')}`}
-    >
-      {status}
-    </span>
-  )
-}
-
 function Orders({
+  title,
+  emptyText,
   orders,
   selectedOrder,
   onSelect,
   onBack,
   onStatusChange,
-  actionError
+  actionError,
+  notice,
+  filterLabel,
+  onClearFilter,
 }: {
-  orders: Order[];
-  selectedOrder?: Order;
-  onSelect: (order: Order) => void;
-  onBack: () => void;
-  onStatusChange: (ownerId: string, id: string, status: Status) => void;
+  title: string
+  emptyText: string
+  orders: Order[]
+  selectedOrder?: Order
+  onSelect: (order: Order) => void
+  onBack: () => void
+  onStatusChange: (ownerId: string, id: string, status: Status) => void
   actionError: string
+  notice: string
+  filterLabel?: string
+  onClearFilter: () => void
 }) {
   return (
-    <PageShell title="Orders">
+    <PageShell title={title}>
       {actionError && (
         <p className="form-error" role="alert">
           {actionError}
         </p>
       )}
 
+      {notice && (
+        <p className="success-message" role="status">
+          {notice}
+        </p>
+      )}
+
       <div className={`orders-layout${selectedOrder ? ' has-selection' : ''}`}>
-        <aside className="order-list" aria-label="Orders">
+        <aside className="order-list" aria-label={title}>
+          {filterLabel && (
+            <p className="filter-note">
+              Showing: {filterLabel} ({orders.length}){' '}
+              <button
+                type="button"
+                className="text-button"
+                onClick={onClearFilter}
+              >
+                Show all
+              </button>
+            </p>
+          )}
+
           {orders.map(order => (
-            <button className={`order-list-item${selectedOrder?.id === order.id ? ' selected' : ''}`}
+            <button
+              className={`order-list-item${selectedOrder?.id === order.id ? ' selected' : ''}`}
               aria-current={selectedOrder?.id === order.id ? 'true' : undefined}
               key={`${order.ownerId}-${order.id}`}
               onClick={() => onSelect(order)}
@@ -163,7 +213,11 @@ function Orders({
             </button>
           ))}
 
-          {!orders.length && <div className="empty-state">No orders yet.</div>}
+          {!orders.length && (
+            <div className="empty-state">
+              {filterLabel ? 'No orders in this group.' : emptyText}
+            </div>
+          )}
         </aside>
 
         <div className="order-detail-pane">
@@ -178,7 +232,8 @@ function Orders({
             <div className="order-detail-placeholder">
               Select an order to see its details.
             </div>
-          )}</div>
+          )}
+        </div>
       </div>
     </PageShell>
   )
@@ -187,10 +242,10 @@ function Orders({
 function OrderDetails({
   order,
   onBack,
-  onStatusChange
+  onStatusChange,
 }: {
-  order: Order;
-  onBack: () => void;
+  order: Order
+  onBack: () => void
   onStatusChange: (ownerId: string, id: string, status: Status) => void
 }) {
   const statusIndex = workflowStatuses.indexOf(order.status)
@@ -218,11 +273,13 @@ function OrderDetails({
         <StatusBadge status={order.status} />
       </div>
 
-      <ol className="status-stepper"
+      <ol
+        className="status-stepper"
         aria-label={`Order status: ${order.status}`}
       >
         {workflowStatuses.map((step, index) => (
-          <li className={`${index < currentStep ? 'done' : ''}${index === currentStep ? ' active' : ''}`}
+          <li
+            className={`${index < currentStep ? 'done' : ''}${index === currentStep ? ' active' : ''}`}
             key={step}
           >
             <span className="status-step-number">{index + 1}</span>
@@ -239,15 +296,18 @@ function OrderDetails({
             <br />
             {order.email || 'No email provided'}
             {order.phone && (
-              <><br />
+              <>
+                <br />
                 {order.phone}
               </>
             )}
           </p>
 
           <h3>Item &amp; service</h3>
-          <p>{order.garment} · {order.service}
-            <br />Pickup {order.pickup}
+          <p>
+            {order.garment} · {order.service}
+            <br />
+            Pickup {order.pickup}
           </p>
 
           {order.notes && (
@@ -267,7 +327,7 @@ function OrderDetails({
           </p>
           <p>
             <span>Tax</span>
-            <strong>${(order.price * .07).toFixed(2)}</strong>
+            <strong>${(order.price * 0.07).toFixed(2)}</strong>
           </p>
           <p className="order-total">
             <span>Total</span>
@@ -277,9 +337,11 @@ function OrderDetails({
             <p className="status-control-label">Update order status</p>
             <div className="status-action-buttons">
               {previousStatus && (
-                <button className="button button-secondary"
+                <button
+                  className="button button-secondary"
                   type="button"
-                  onClick={() => onStatusChange(order.ownerId ?? '', order.id, previousStatus)
+                  onClick={() =>
+                    onStatusChange(order.ownerId ?? '', order.id, previousStatus)
                   }
                 >
                   Previous status
@@ -425,7 +487,8 @@ function Profile({
                     updateServiceField(index, 'turnaround', event.target.value)
                   }
                 />
-                <button className="table-action"
+                <button
+                  className="table-action"
                   type="button"
                   onClick={() =>
                     setServices(
@@ -456,7 +519,7 @@ function Profile({
                 {
                   name: 'New Service',
                   price: 'Starting at $20',
-                  turnaround: '2–3 days'
+                  turnaround: '2–3 days',
                 },
               ])
             }
@@ -505,7 +568,8 @@ function Settings() {
         <label className="checkbox-row">
           <input type="checkbox" defaultChecked /> Email me when a new order is created
         </label>
-        <button className="button button-primary" type="submit">Save Changes
+        <button className="button button-primary" type="submit">
+          Save Changes
         </button>
 
         {saved && (
@@ -527,29 +591,65 @@ export function Workspace({
   const [services, setServices] = useState(sampleServices)
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [filter, setFilter] = useState<OrderFilter | null>(null)
 
   const {
     data: orders = [],
     error,
     isLoading,
-    mutate
+    mutate,
   } = useSWR(`shop-orders-${profile.id}`, () => listOrders(profile.id, 'shop'))
 
-  const selectedOrder = orders.find(order => order.id === selectedOrderId)
+  useEffect(() => {
+    if (view !== 'orders') setFilter(null)
+    setNotice('')
+  }, [view])
+
+  const activeOrders = orders.filter(order => order.status !== 'Completed')
+  const completedOrders = orders.filter(order => order.status === 'Completed')
+
+  const shownOrders = filter
+    ? activeOrders.filter(order => filter.statuses.includes(order.status))
+    : activeOrders
+
+  const visibleOrders = view === 'completed' ? completedOrders : shownOrders
+  const selectedOrder = visibleOrders.find(order => order.id === selectedOrderId)
 
   function openOrder(order: Order) {
+    setFilter(null)
     setSelectedOrderId(order.id)
     onNavigate('orders')
   }
 
+  function openFiltered(label: string, statuses: Status[] | null) {
+    setFilter(statuses ? { label, statuses } : null)
+    setSelectedOrderId(null)
+    onNavigate('orders')
+  }
+
+  function openCompleted() {
+    setSelectedOrderId(null)
+    onNavigate('completed')
+  }
+
   async function updateStatus(ownerId: string, id: string, status: Status) {
     setActionError('')
+    setNotice('')
+    const before = orders.find(order => order.id === id)?.status
+
     try {
       await updateOrderStatus(ownerId, id, status)
       await mutate()
     } catch {
       setActionError('The order status could not be saved. Please try again.')
       return
+    }
+
+    if (status === 'Completed') {
+      setNotice(`Order ${id} moved to Completed orders.`)
+    } else if (before === 'Completed') {
+      setNotice(`Order ${id} moved back to your active orders.`)
     }
 
     try {
@@ -559,7 +659,12 @@ export function Workspace({
     }
   }
 
-  const loadingTitle = view === 'orders' ? 'Orders' : 'Dashboard'
+  const loadingTitle =
+    view === 'orders'
+      ? 'Orders'
+      : view === 'completed'
+        ? 'Completed Orders'
+        : 'Dashboard'
 
   if (error) {
     return (
@@ -573,7 +678,7 @@ export function Workspace({
 
   if (isLoading) {
     return (
-      <PageShell title={view === 'orders' ? 'Orders' : 'Dashboard'}>
+      <PageShell title={loadingTitle}>
         <p role="status">Loading saved orders…</p>
       </PageShell>
     )
@@ -581,18 +686,48 @@ export function Workspace({
 
   if (view === 'dashboard') {
     return (
-      <Dashboard orders={orders} onNavigate={onNavigate} onSelect={openOrder} />
+      <Dashboard
+        orders={activeOrders}
+        completedCount={completedOrders.length}
+        onNavigate={onNavigate}
+        onSelect={openOrder}
+        onFilter={openFiltered}
+        onCompleted={openCompleted}
+      />
     )
   }
 
   if (view === 'orders') {
     return (
       <Orders
-        orders={orders} selectedOrder={selectedOrder}
+        title="Orders"
+        emptyText="No active orders."
+        orders={shownOrders}
+        selectedOrder={selectedOrder}
         onSelect={order => setSelectedOrderId(order.id)}
         onBack={() => setSelectedOrderId(null)}
         onStatusChange={updateStatus}
         actionError={actionError}
+        notice={notice}
+        filterLabel={filter?.label}
+        onClearFilter={() => setFilter(null)}
+      />
+    )
+  }
+
+  if (view === 'completed') {
+    return (
+      <Orders
+        title="Completed Orders"
+        emptyText="No completed orders yet."
+        orders={completedOrders}
+        selectedOrder={selectedOrder}
+        onSelect={order => setSelectedOrderId(order.id)}
+        onBack={() => setSelectedOrderId(null)}
+        onStatusChange={updateStatus}
+        actionError={actionError}
+        notice={notice}
+        onClearFilter={() => {}}
       />
     )
   }
@@ -603,5 +738,14 @@ export function Workspace({
   }
 
   if (view === 'settings') return <Settings />
-  return <Dashboard orders={orders} onNavigate={onNavigate} onSelect={openOrder} />
+  return (
+    <Dashboard
+      orders={activeOrders}
+      completedCount={completedOrders.length}
+      onNavigate={onNavigate}
+      onSelect={openOrder}
+      onFilter={openFiltered}
+      onCompleted={openCompleted}
+    />
+  )
 }

@@ -4420,10 +4420,9 @@ nextjs-portal {
   min-width: 6rem;
 }
 
-/* dashboard cards: always share the full width evenly */
 .workspace-card .metric-grid {
   display: grid !important;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 24px;
   width: 100%;
 }
@@ -4431,4 +4430,10 @@ nextjs-portal {
 .workspace-card .metric-grid .metric-card {
   width: auto !important;
   min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .workspace-card .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
 }
