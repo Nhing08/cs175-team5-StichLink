@@ -6,7 +6,6 @@ import { getAdminFirestore } from './firebase-admin'
 export const runtime = 'nodejs'
 
 const ORDER_ID_PATTERN = /^SL-[\w-]{16,80}$/
-const OWNER_ID_PATTERN = /^[\w-]{1,128}$/
 
 // Stripe calls this endpoint when a customer finishes paying. It is the only
 // place an order becomes "Paid", because the browser can't be trusted to say so.
@@ -44,18 +43,29 @@ export async function POST(request: Request) {
   }
 
   const orderId = session.metadata?.orderId ?? ''
-  const ownerId = session.metadata?.ownerId ?? ''
-  if (!ORDER_ID_PATTERN.test(orderId) || !OWNER_ID_PATTERN.test(ownerId)) {
-    return NextResponse.json({ error: 'Session is missing order details.' }, { status: 400 })
+  if (!ORDER_ID_PATTERN.test(orderId)) {
+    return NextResponse.json({ error: 'Session is missing the order number.' }, { status: 400 })
   }
 
-  const orderRef = getAdminFirestore().doc(`users/${ownerId}/orders/${orderId}`)
-  const snapshot = await orderRef.get()
-  if (!snapshot.exists) {
+  // Orders live at users/{uid}/orders/{orderId}. Checkout only sends the order
+  // number to Stripe, so look the order up across all customers by its id field.
+  // This needs the collection-group index in firestore.indexes.json.
+  const matches = await getAdminFirestore()
+    .collectionGroup('orders')
+    .where('id', '==', orderId)
+    .limit(2)
+    .get()
+  if (matches.empty) {
     // The order is saved right before payment starts, so this should be rare.
     // A 404 makes Stripe retry later in case the save was still in flight.
     return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
   }
+  if (matches.size > 1) {
+    console.error(`More than one order has id ${orderId}; not marking any as Paid.`)
+    return NextResponse.json({ error: 'Order number is not unique.' }, { status: 409 })
+  }
+  const snapshot = matches.docs[0]
+  const orderRef = snapshot.ref
 
   const order = snapshot.data() ?? {}
   const expectedCents = Math.round(Number(order.price) * 100)
