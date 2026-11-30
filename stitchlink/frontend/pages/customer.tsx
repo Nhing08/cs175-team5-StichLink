@@ -8,6 +8,7 @@ import type { UserProfile } from '../types'
 import { CartPage } from './cart'
 import type { CustomerCartItem } from './customer-types'
 import { CheckoutPage } from './checkout'
+import { useTrackingLink } from '../checkout/tracking-link'
 import { OrderHistoryPage } from './order-history'
 import { QuestionScreen } from './question-screen'
 import { TrackOrderPage } from './track-order'
@@ -44,20 +45,12 @@ export function CustomerExperience({
     if (externalView) setView(externalView)
   }, [externalView])
 
-  // Tracking links from the confirmation screen and email look like /?track=SL-...
-  // Open the tracking page with that order number already looked up.
-  useEffect(() => {
-    const url = new URL(window.location.href)
-    const code = url.searchParams.get('track')?.trim()
-    if (!code) return
-    url.searchParams.delete('track')
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
-    // Reading the URL has to wait until after hydration, so a one-time sync here is intended.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+  // Checkout's tracking link (/?track=SL-...) opens the tracking page.
+  useTrackingLink(code => {
     setOrderCode(code)
     setTrackFromLink(true)
     setView('track')
-  }, [])
+  })
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })

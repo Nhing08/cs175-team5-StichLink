@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { FieldValue } from 'firebase-admin/firestore'
-import { getAdminFirestore } from '../../../backend/firebase-admin'
+import { getAdminFirestore } from './firebase-admin'
 
 export const runtime = 'nodejs'
 
