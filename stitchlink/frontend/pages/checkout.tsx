@@ -1,7 +1,10 @@
 'use client'
 
 import { useRef, useState, type FormEvent } from 'react'
-import { startTailoringCheckout } from '../../app/actions/stripe-checkout'
+import {
+  preparePayAtPickupOrder,
+  startTailoringCheckout,
+} from '../../app/actions/stripe-checkout'
 import { notifyOrderByEmail } from '../order-notifications'
 import { ensureCustomerIdentity } from '../../backend/auth/firebase-auth'
 import { firebaseConfigured } from '../../database/firebase/client'
@@ -15,15 +18,6 @@ type CheckoutPageProps = {
   cart: CustomerCartItem[]
   profile: UserProfile | null
   onBack: () => void
-  onOrderPlaced: () => void
-}
-
-// YYYY-MM-DD in the customer's own time zone. toISOString() would use UTC,
-// which jumps to tomorrow in the late afternoon in California.
-function localDateString(date = new Date()) {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
 }
 
 function getItemTotal(item: CustomerCartItem) {
@@ -31,18 +25,21 @@ function getItemTotal(item: CustomerCartItem) {
   return unitPrice * (item.quantity ?? 1)
 }
 
-export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutPageProps) {
+export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
   const [clientSecret, setClientSecret] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [pickupDate, setPickupDate] = useState(() => localDateString())
+  const [pickupDate, setPickupDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  )
   const [savedOrderId, setSavedOrderId] = useState('')
+  const [savedPaymentMethod, setSavedPaymentMethod] = useState<'card' | 'pay-at-pickup'>('card')
   const [notificationError, setNotificationError] = useState('')
   const attemptId = useRef<string | null>(null)
   const submissionLock = useRef(false)
 
-  const today = localDateString()
+  const today = new Date().toISOString().slice(0, 10)
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
   const pickupFee = cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
   const total = subtotal + pickupFee
@@ -73,6 +70,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
 
       setPickupDate(contact.pickupDate)
 
+      const paymentMethod =
+        form.get('paymentMethod') === 'pay-at-pickup' ? 'pay-at-pickup' : 'card'
       const identity = await ensureCustomerIdentity()
       const stableAttemptId = attemptId.current ?? crypto.randomUUID()
       attemptId.current = stableAttemptId
@@ -85,13 +84,15 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
         quantity: item.quantity ?? 1,
       }))
 
-      const session = await startTailoringCheckout(
-        checkoutItems,
-        contact,
-        stableAttemptId,
-        orderId,
-        identity.id
-      )
+      const session =
+        paymentMethod === 'pay-at-pickup'
+          ? await preparePayAtPickupOrder(checkoutItems, contact)
+          : await startTailoringCheckout(
+              checkoutItems,
+              contact,
+              stableAttemptId,
+              orderId
+            )
 
       const orderItems = session.items.map((item, index) => ({
         id: `${orderId}-${index + 1}`,
@@ -116,9 +117,11 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
         price: session.totalCents / 100,
         pickup: contact.pickupDate,
         status: 'Order Received',
-        // Stays Unpaid until Stripe confirms the payment through the webhook.
-        paymentStatus: 'Unpaid',
-        payment: { status: 'Unpaid', method: 'card' },
+        paymentStatus: paymentMethod === 'pay-at-pickup' ? 'Pay at pickup' : 'Unpaid',
+        payment: {
+          status: paymentMethod === 'pay-at-pickup' ? 'Pay at pickup' : 'Unpaid',
+          method: paymentMethod,
+        },
         items: orderItems,
         orderDate: new Date().toISOString(),
       }
@@ -132,10 +135,20 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
 
       persistedOrderId = orderId
       setSavedOrderId(orderId)
-      if (!session.clientSecret) {
+      setSavedPaymentMethod(paymentMethod)
+      if (paymentMethod === 'pay-at-pickup') {
+        setConfirmed(true)
+        void notifyOrderByEmail('created', orderId).catch(() => {
+          setNotificationError('Your order is saved, but we could not send the confirmation email.')
+        })
+      } else if (
+        'clientSecret' in session &&
+        typeof session.clientSecret === 'string'
+      ) {
+        setClientSecret(session.clientSecret)
+      } else {
         throw new Error('Stripe did not return a secure checkout session.')
       }
-      setClientSecret(session.clientSecret)
     } catch (reason) {
       const message =
         reason instanceof Error
@@ -154,7 +167,6 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
 
   function completePayment() {
     setConfirmed(true)
-    onOrderPlaced()
     void notifyOrderByEmail('created', savedOrderId).catch(() => {
       setNotificationError('Your order is paid, but we could not send the confirmation email.')
     })
@@ -164,22 +176,18 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
     return (
       <main className="flow-page">
         <section className="flow-card">
-          <p className="eyebrow">Order received</p>
-          <h1>Thank you, we have your order.</h1>
+          <p className="eyebrow">
+            {savedPaymentMethod === 'pay-at-pickup' ? 'Order received' : 'Payment complete'}
+          </p>
+          <h1>Thank you.</h1>
           <p>
-            Order number: <strong>{savedOrderId}</strong>
+            Your order {savedOrderId} is saved. You can check its status anytime
+            with this order number, even without signing in.
           </p>
           <p>
-            You can check its status anytime with this order number, even
-            without signing in. A confirmation with your tracking link is on
-            its way to your email.
-          </p>
-          <p>
-            Your price is locked in. We will contact you to coordinate your
-            Riverside pickup on{' '}
-            {new Date(`${pickupDate}T00:00:00`).toLocaleDateString(undefined, {
-              weekday: 'long', month: 'long', day: 'numeric',
-            })}.
+            {savedPaymentMethod === 'pay-at-pickup'
+              ? 'Payment is due at pickup. We will contact you to coordinate your Riverside pickup.'
+              : 'We will contact you to coordinate your Riverside pickup. The final quote may change after the garment is reviewed.'}
           </p>
           {notificationError && (
             <p className="checkout-status-note" role="status">
@@ -271,6 +279,27 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
                 only.
               </p>
 
+              <fieldset className="payment-options">
+                <legend>Payment method</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="card"
+                    defaultChecked
+                  />
+                  Pay by card with Stripe
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="pay-at-pickup"
+                  />
+                  Pay at pickup (no card needed)
+                </label>
+              </fieldset>
+
               <div className="order-summary">
                 {cart.map((item, index) => (
                   <div
@@ -289,8 +318,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
 
                 <div className="cart-total">
                   <span>
-                    Pickup and return
-                    {cart.length > 1 ? ' (waived for 2+ items)' : ''}
+                    Pickup and return{' '}
+                    {cart.length > 1 ? '(waived)' : '(temporary fee)'}
                   </span>
                   <strong>${pickupFee.toFixed(2)}</strong>
                 </div>
@@ -304,7 +333,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
               {!firebaseConfigured && (
                 <p className="form-error" role="alert">
                   Order saving is unavailable because Firebase isn&apos;t
-                  configured.
+                  configured. Pay-at-pickup skips Stripe, but Firebase is still
+                  required to store and track an order.
                 </p>
               )}
 
@@ -319,12 +349,13 @@ export function CheckoutPage({ cart, profile, onBack, onOrderPlaced }: CheckoutP
                 type="submit"
                 disabled={!firebaseConfigured || busy || cart.length === 0}
               >
-                {busy ? 'Saving order…' : 'Continue to payment'}
+                {busy ? 'Saving order…' : 'Continue'}
               </button>
             </form>
 
             <p className="auth-benefits">
-              You will pay by credit or debit card on the next step.
+              Choose pay at pickup to test order placement without Stripe.
+              Orders and garment photos still require Firebase to be configured.
             </p>
           </>
         ) : (
