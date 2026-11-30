@@ -19,6 +19,7 @@ import type { CustomerCartItem } from './pages/customer-types'
 type View =
   | 'dashboard'
   | 'orders'
+  | 'completed'
   | 'create'
   | 'profile'
   | 'settings'
