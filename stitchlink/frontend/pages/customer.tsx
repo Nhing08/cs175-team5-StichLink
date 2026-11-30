@@ -38,10 +38,26 @@ export function CustomerExperience({
   const [selected, setSelected] = useState<CustomerCartItem | undefined>()
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [orderCode, setOrderCode] = useState('')
+  const [trackFromLink, setTrackFromLink] = useState(false)
 
   useEffect(() => {
     if (externalView) setView(externalView)
   }, [externalView])
+
+  // Tracking links from the confirmation screen and email look like /?track=SL-...
+  // Open the tracking page with that order number already looked up.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const code = url.searchParams.get('track')?.trim()
+    if (!code) return
+    url.searchParams.delete('track')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+    // Reading the URL has to wait until after hydration, so a one-time sync here is intended.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOrderCode(code)
+    setTrackFromLink(true)
+    setView('track')
+  }, [])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -103,6 +119,7 @@ export function CustomerExperience({
         cart={cart}
         profile={profile}
         onBack={() => setView('cart')}
+        onOrderPlaced={() => setCart([])}
       />
     )
   }
@@ -112,6 +129,7 @@ export function CustomerExperience({
       <TrackOrderPage
         orderCode={orderCode}
         setOrderCode={setOrderCode}
+        autoLookup={trackFromLink}
       />
     )
   }
