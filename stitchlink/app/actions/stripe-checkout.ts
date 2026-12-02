@@ -80,7 +80,9 @@ export async function startTailoringCheckout(
   const pickupTime = Date.parse(`${contact.pickupDate}T00:00:00`)
   if (
     !Number.isFinite(pickupTime) ||
-    pickupTime < new Date(new Date().toDateString()).getTime()
+    // Allow one day of slack: the server runs in UTC, so "today" in California
+    // can already be "yesterday" here in the evening.
+    pickupTime < new Date(new Date().toDateString()).getTime() - 24 * 60 * 60 * 1000
   ) {
     throw new Error('Choose a valid pickup date that is today or later.')
   }
@@ -213,7 +215,9 @@ export async function preparePayAtPickupOrder(
   const pickupTime = Date.parse(`${contact.pickupDate}T00:00:00`)
   if (
     !Number.isFinite(pickupTime) ||
-    pickupTime < new Date(new Date().toDateString()).getTime()
+    // Allow one day of slack: the server runs in UTC, so "today" in California
+    // can already be "yesterday" here in the evening.
+    pickupTime < new Date(new Date().toDateString()).getTime() - 24 * 60 * 60 * 1000
   ) {
     throw new Error('Choose a valid pickup date that is today or later.')
   }
