@@ -168,8 +168,8 @@ export function QuestionScreen({
             <PhotoUpload
               label="Front of garment"
               description="Show the full front."
-              file={photos.front}
-              onFileChange={front =>
+              photo={photos.front}
+              onPhotoChange={front =>
                 setPhotos(current => ({ ...current, front }))
               }
               
@@ -178,8 +178,8 @@ export function QuestionScreen({
             <PhotoUpload
               label="Back of garment"
               description="Show the full back."
-              file={photos.back}
-              onFileChange={back =>
+              photo={photos.back}
+              onPhotoChange={back =>
                 setPhotos(current => ({ ...current, back }))
               }
               

@@ -24,6 +24,19 @@ export type Service = {
   questions?: string[]
 }
 
+export type StoredPhoto = {
+  mimeType: 'image/jpeg' | 'image/webp'
+  data: string
+  width: number
+  height: number
+  bytes: number
+  name?: string
+}
+
+export type PhotoSide = 'front' | 'back' | 'detail'
+
+export type OrderPhotos = Partial<Record<PhotoSide, StoredPhoto>>
+
 export type OrderItem = {
   id: string
   garment: string
@@ -33,7 +46,7 @@ export type OrderItem = {
   price: number
   quantity?: number
   photoUrl?: string
-  photos?: {
+  photos?: OrderPhotos & {
     frontPath?: string
     backPath?: string
     detailPath?: string
@@ -101,6 +114,7 @@ export type Order = {
   payment?: PaymentRecord
   orderDate?: string
   estimatedReturn?: string
+  createdAt?: { toMillis: () => number } | string
 }
 
 export type Address = {

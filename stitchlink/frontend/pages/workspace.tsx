@@ -1,11 +1,19 @@
 'use client'
 
-import { FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
 import useSWR from 'swr'
 import { listOrders, updateOrderStatus } from '../../database/repositories/orders'
 import { notifyOrderByEmail } from '../order-notifications'
+import {
+  orderStatusFilters,
+  pickupStatuses,
+  returnStatuses,
+  selectOrders,
+  sortNewestFirst,
+  type OrderStatusFilter,
+} from '../order-filters'
 import type { Order, Service, Status, UserProfile } from '../types'
-import { PrivateOrderPhoto } from '../components/private-order-photo'
+import { OrderPhotoGallery, countOrderPhotos } from '../components/order-photos'
 import { CreateOrderPage } from './create-order'
 import { sampleServices } from '../../backend/data/sample'
 
@@ -17,11 +25,6 @@ type WorkspaceProps = {
   onNavigate: (view: View) => void
   onLogout: () => void
 }
-
-type OrderFilter = { label: string; statuses: Status[] }
-
-const pickupStatuses: Status[] = ['Pickup Scheduled', 'Picked Up']
-const returnStatuses: Status[] = ['Ready for Return', 'Out for Delivery']
 
 const workflowStatuses: Status[] = [
   'Order Received',
@@ -56,30 +59,38 @@ function StatusBadge({ status }: { status: Status }) {
 
 function Dashboard({
   orders,
+  allOrders,
   completedCount,
-  onNavigate,
   onSelect,
   onFilter,
   onCompleted,
 }: {
   orders: Order[]
+  allOrders: Order[]
   completedCount: number
-  onNavigate: (view: View) => void
   onSelect: (order: Order) => void
-  onFilter: (label: string, statuses: Status[] | null) => void
+  onFilter: (filter: OrderStatusFilter) => void
   onCompleted: () => void
 }) {
+  const [recentFilter, setRecentFilter] = useState<OrderStatusFilter>('all')
+  const recentOrders = selectOrders(allOrders, recentFilter, '').slice(0, 5)
+
+  function viewAll() {
+    if (recentFilter === 'completed') onCompleted()
+    else onFilter(recentFilter)
+  }
+
   const metrics: [string, number, () => void][] = [
-    ['Total Orders', orders.length, () => onFilter('Total Orders', null)],
+    ['Total Orders', allOrders.length, () => onFilter('all')],
     [
       'Ready for Pickup',
       orders.filter(order => pickupStatuses.includes(order.status)).length,
-      () => onFilter('Ready for Pickup', pickupStatuses),
+      () => onFilter('pickup'),
     ],
     [
       'Ready for Return',
       orders.filter(order => returnStatuses.includes(order.status)).length,
-      () => onFilter('Ready for Return', returnStatuses),
+      () => onFilter('return'),
     ],
     ['Completed Orders', completedCount, onCompleted],
   ]
@@ -100,11 +111,31 @@ function Dashboard({
         ))}
       </div>
 
-      <div className="section-heading">
+      <div className="section-heading dashboard-section-heading">
         <h2>Recent Orders</h2>
-        <button className="text-button" onClick={() => onNavigate('orders')}>
+        <button type="button" className="text-button" onClick={viewAll}>
           View All
         </button>
+      </div>
+
+      <div className="orders-toolbar">
+        <div
+          className="filter-chips"
+          role="group"
+          aria-label="Filter recent orders by status"
+        >
+          {orderStatusFilters.map(option => (
+            <button
+              key={option.key}
+              type="button"
+              className="filter-chip"
+              aria-pressed={recentFilter === option.key}
+              onClick={() => setRecentFilter(option.key)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="order-table-wrap">
@@ -120,7 +151,7 @@ function Dashboard({
             </tr>
           </thead>
           <tbody>
-            {orders.slice(0, 3).map(order => (
+            {recentOrders.map(order => (
               <tr key={order.id}>
                 <td>{order.id}</td>
                 <td>{order.customer}</td>
@@ -139,10 +170,77 @@ function Dashboard({
                 </td>
               </tr>
             ))}
+            {!recentOrders.length && (
+              <tr>
+                <td colSpan={6}>
+                  {recentFilter === 'all'
+                    ? 'No orders yet.'
+                    : 'No orders in this group.'}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
     </PageShell>
+  )
+}
+
+function OrderToolbar({
+  statusFilter,
+  onStatusFilterChange,
+  query,
+  onQueryChange,
+  isFiltered,
+  onResetFilters,
+}: {
+  statusFilter?: OrderStatusFilter
+  onStatusFilterChange?: (filter: OrderStatusFilter) => void
+  query: string
+  onQueryChange: (query: string) => void
+  isFiltered: boolean
+  onResetFilters: () => void
+}) {
+  const searchId = useId()
+  const statusId = useId()
+
+  return (
+    <div className="orders-toolbar">
+      {statusFilter && onStatusFilterChange && (
+        <div className="order-status-filter">
+          <label htmlFor={statusId}>Status</label>
+          <select
+            id={statusId}
+            className="order-status-select"
+            value={statusFilter}
+            onChange={event => onStatusFilterChange(event.target.value as OrderStatusFilter)}
+          >
+            {orderStatusFilters.map(option => (
+              <option key={option.key} value={option.key}>
+                {option.label}
+              </option>
+            ))}
+            {statusFilter === 'pickup' && <option value="pickup">Ready for Pickup</option>}
+            {statusFilter === 'return' && <option value="return">Ready for Return (incl. Out for Delivery)</option>}
+          </select>
+        </div>
+      )}
+
+      <div className="order-search" role="search">
+        <label htmlFor={searchId}>Search by order number or name</label>
+        <input
+          id={searchId}
+          type="search"
+          value={query}
+          onChange={event => onQueryChange(event.target.value)}
+        />
+        {isFiltered && (
+          <button type="button" className="text-button" onClick={onResetFilters}>
+            Reset filters
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -156,8 +254,13 @@ function Orders({
   onStatusChange,
   actionError,
   notice,
-  filterLabel,
-  onClearFilter,
+  statusFilter,
+  onStatusFilterChange,
+  query,
+  onQueryChange,
+  isFiltered,
+  onResetFilters,
+  onBackToDashboard,
 }: {
   title: string
   emptyText: string
@@ -168,11 +271,26 @@ function Orders({
   onStatusChange: (ownerId: string, id: string, status: Status) => void
   actionError: string
   notice: string
-  filterLabel?: string
-  onClearFilter: () => void
+  statusFilter?: OrderStatusFilter
+  onStatusFilterChange?: (filter: OrderStatusFilter) => void
+  query: string
+  onQueryChange: (query: string) => void
+  isFiltered: boolean
+  onResetFilters: () => void
+  onBackToDashboard: () => void
 }) {
   return (
     <PageShell title={title}>
+      <div className="back-to-dashboard">
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={onBackToDashboard}
+        >
+          ← Back to Dashboard
+        </button>
+      </div>
+
       {actionError && (
         <p className="form-error" role="alert">
           {actionError}
@@ -185,21 +303,17 @@ function Orders({
         </p>
       )}
 
+      <OrderToolbar
+        statusFilter={statusFilter}
+        onStatusFilterChange={onStatusFilterChange}
+        query={query}
+        onQueryChange={onQueryChange}
+        isFiltered={isFiltered}
+        onResetFilters={onResetFilters}
+      />
+
       <div className={`orders-layout${selectedOrder ? ' has-selection' : ''}`}>
         <aside className="order-list" aria-label={title}>
-          {filterLabel && (
-            <p className="filter-note">
-              Showing: {filterLabel} ({orders.length}){' '}
-              <button
-                type="button"
-                className="text-button"
-                onClick={onClearFilter}
-              >
-                Show all
-              </button>
-            </p>
-          )}
-
           {orders.map(order => (
             <button
               className={`order-list-item${selectedOrder?.id === order.id ? ' selected' : ''}`}
@@ -209,13 +323,16 @@ function Orders({
             >
               <span className="order-list-number">{order.id}</span>
               <StatusBadge status={order.status} />
-              <small>{order.customer}</small>
+              <small>
+                {order.customer}
+                {countOrderPhotos(order.items) > 0 && ` · ${countOrderPhotos(order.items)} photo${countOrderPhotos(order.items) === 1 ? '' : 's'}`}
+              </small>
             </button>
           ))}
 
           {!orders.length && (
             <div className="empty-state">
-              {filterLabel ? 'No orders in this group.' : emptyText}
+              {isFiltered ? 'No orders found.' : emptyText}
             </div>
           )}
         </aside>
@@ -252,13 +369,6 @@ function OrderDetails({
   const currentStep = statusIndex < 0 ? 0 : statusIndex
   const nextStatus = workflowStatuses[currentStep + 1]
   const previousStatus = workflowStatuses[currentStep - 1]
-
-  const hasPhotos = order.items?.some(
-    item =>
-      item.photos?.frontPath ||
-      item.photos?.backPath ||
-      item.photos?.detailPath
-  )
 
   return (
     <article className="order-details">
@@ -368,36 +478,7 @@ function OrderDetails({
         </section>
       </div>
 
-      {hasPhotos && (
-        <section className="order-photos">
-          <h3>Garment reference photos</h3>
-          {order.items?.map(item => (
-            <div className="order-photo-group" key={item.id}>
-              <strong>
-                {item.garment} · {item.service}
-              </strong>
-              {item.photos?.frontPath && (
-                <PrivateOrderPhoto
-                  path={item.photos.frontPath}
-                  alt={`${item.garment} front view`}
-                />
-              )}
-              {item.photos?.backPath && (
-                <PrivateOrderPhoto
-                  path={item.photos.backPath}
-                  alt={`${item.garment} back view`}
-                />
-              )}
-              {item.photos?.detailPath && (
-                <PrivateOrderPhoto
-                  path={item.photos.detailPath}
-                  alt={`${item.garment} repair location close-up`}
-                />
-              )}
-            </div>
-          ))}
-        </section>
-      )}
+      <OrderPhotoGallery orderId={order.id} items={order.items} heading="Garment reference photos" />
     </article>
   )
 }
@@ -592,7 +673,8 @@ export function Workspace({
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
-  const [filter, setFilter] = useState<OrderFilter | null>(null)
+  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('all')
+  const [orderQuery, setOrderQuery] = useState('')
 
   const {
     data: orders = [],
@@ -602,28 +684,37 @@ export function Workspace({
   } = useSWR(`shop-orders-${profile.id}`, () => listOrders(profile.id, 'shop'))
 
   useEffect(() => {
-    if (view !== 'orders') setFilter(null)
+    if (view !== 'orders' && view !== 'completed') {
+      setStatusFilter('all')
+      setOrderQuery('')
+    }
     setNotice('')
   }, [view])
 
-  const activeOrders = orders.filter(order => order.status !== 'Completed')
-  const completedOrders = orders.filter(order => order.status === 'Completed')
+  const newestFirstOrders = sortNewestFirst(orders)
+  const activeOrders = newestFirstOrders.filter(order => order.status !== 'Completed')
+  const completedOrders = newestFirstOrders.filter(order => order.status === 'Completed')
 
-  const shownOrders = filter
-    ? activeOrders.filter(order => filter.statuses.includes(order.status))
-    : activeOrders
+  const listFilter: OrderStatusFilter = view === 'completed' ? 'completed' : statusFilter
+  const visibleOrders = selectOrders(orders, listFilter, orderQuery)
+  const selectedOrder = orders.find(order => order.id === selectedOrderId)
+  const isFiltered =
+    orderQuery.trim() !== '' || (view === 'orders' && statusFilter !== 'all')
 
-  const visibleOrders = view === 'completed' ? completedOrders : shownOrders
-  const selectedOrder = visibleOrders.find(order => order.id === selectedOrderId)
+  function resetFilters() {
+    setStatusFilter('all')
+    setOrderQuery('')
+  }
 
   function openOrder(order: Order) {
-    setFilter(null)
+    resetFilters()
     setSelectedOrderId(order.id)
     onNavigate('orders')
   }
 
-  function openFiltered(label: string, statuses: Status[] | null) {
-    setFilter(statuses ? { label, statuses } : null)
+  function openFiltered(filter: OrderStatusFilter) {
+    setStatusFilter(filter)
+    setOrderQuery('')
     setSelectedOrderId(null)
     onNavigate('orders')
   }
@@ -688,8 +779,8 @@ export function Workspace({
     return (
       <Dashboard
         orders={activeOrders}
+        allOrders={newestFirstOrders}
         completedCount={completedOrders.length}
-        onNavigate={onNavigate}
         onSelect={openOrder}
         onFilter={openFiltered}
         onCompleted={openCompleted}
@@ -701,16 +792,21 @@ export function Workspace({
     return (
       <Orders
         title="Orders"
-        emptyText="No active orders."
-        orders={shownOrders}
+        emptyText="No orders yet."
+        orders={visibleOrders}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
         selectedOrder={selectedOrder}
         onSelect={order => setSelectedOrderId(order.id)}
         onBack={() => setSelectedOrderId(null)}
         onStatusChange={updateStatus}
         actionError={actionError}
         notice={notice}
-        filterLabel={filter?.label}
-        onClearFilter={() => setFilter(null)}
+        query={orderQuery}
+        onQueryChange={setOrderQuery}
+        isFiltered={isFiltered}
+        onResetFilters={resetFilters}
+        onBackToDashboard={() => onNavigate('dashboard')}
       />
     )
   }
@@ -720,14 +816,18 @@ export function Workspace({
       <Orders
         title="Completed Orders"
         emptyText="No completed orders yet."
-        orders={completedOrders}
+        orders={visibleOrders}
         selectedOrder={selectedOrder}
         onSelect={order => setSelectedOrderId(order.id)}
         onBack={() => setSelectedOrderId(null)}
         onStatusChange={updateStatus}
         actionError={actionError}
         notice={notice}
-        onClearFilter={() => {}}
+        query={orderQuery}
+        onQueryChange={setOrderQuery}
+        isFiltered={isFiltered}
+        onResetFilters={resetFilters}
+        onBackToDashboard={() => onNavigate('dashboard')}
       />
     )
   }
@@ -741,8 +841,8 @@ export function Workspace({
   return (
     <Dashboard
       orders={activeOrders}
+      allOrders={newestFirstOrders}
       completedCount={completedOrders.length}
-      onNavigate={onNavigate}
       onSelect={openOrder}
       onFilter={openFiltered}
       onCompleted={openCompleted}
