@@ -67,7 +67,12 @@ service cloud.firestore {
     }
 
     match /profiles/{userId} {
-      allow read, write: if registeredCustomer() && userId == request.auth.uid;
+      allow read: if registeredCustomer() && userId == request.auth.uid;
+      allow create, update: if registeredCustomer()
+        && userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['clothing', 'notifications', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

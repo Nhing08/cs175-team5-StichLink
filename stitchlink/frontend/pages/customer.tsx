@@ -135,9 +135,10 @@ export function CustomerExperience({
       <section className="home-hero">
         <p className="eyebrow">Riverside alterations, made simple</p>
         <h1>
-          <span className="hero-line">Bought something you love,</span>{' '}
-          but it doesn’t quite fit?
+          <span className="hero-line">Bought something you love,</span>
+          <span className="hero-line">but it doesn’t quite fit?</span>
         </h1>
+
         <p>Flat prices upfront, convenient pickup and return, and clear order tracking from start to finish.</p>
         <div className="home-actions">
           <button
