@@ -1,10 +1,6 @@
 'use client'
 
 import { useRef, useState, type FormEvent } from 'react'
-import {
-  preparePayAtPickupOrder,
-  startTailoringCheckout,
-} from '../../app/actions/stripe-checkout'
 import { notifyOrderByEmail } from '../order-notifications'
 import { ensureCustomerIdentity } from '../../backend/auth/firebase-auth'
 import { firebaseConfigured } from '../../database/firebase/client'
@@ -76,23 +72,21 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
       const stableAttemptId = attemptId.current ?? crypto.randomUUID()
       attemptId.current = stableAttemptId
       const orderId = `SL-${stableAttemptId.replaceAll('-', '').toUpperCase()}`
-      const checkoutItems = cart.map(item => ({
-        serviceId: item.service.id ?? '',
-        garment: item.garment,
-        material: item.material,
-        answers: item.answers,
-        quantity: item.quantity ?? 1,
-      }))
+      if (paymentMethod === 'card') {
+        throw new Error('Card payments are not available yet. Please choose pay at pickup.')
+      }
 
-      const session =
-        paymentMethod === 'pay-at-pickup'
-          ? await preparePayAtPickupOrder(checkoutItems, contact)
-          : await startTailoringCheckout(
-              checkoutItems,
-              contact,
-              stableAttemptId,
-              orderId
-            )
+      const session = {
+        totalCents: Math.round(total * 100),
+        items: cart.map(item => ({
+          garment: item.garment,
+          material: item.material,
+          service: item.service.name,
+          answers: item.answers,
+          price: getItemTotal(item) / (item.quantity ?? 1),
+          quantity: item.quantity ?? 1,
+        })),
+      }
 
       const orderItems = session.items.map((item, index) => ({
         id: `${orderId}-${index + 1}`,
@@ -282,19 +276,15 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
               <fieldset className="payment-options">
                 <legend>Payment method</legend>
                 <label>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="card"
-                    defaultChecked
-                  />
-                  Pay by card with Stripe
+                  <input type="radio" name="paymentMethod" value="card" disabled />
+                  Pay by card with Stripe (coming soon)
                 </label>
                 <label>
                   <input
                     type="radio"
                     name="paymentMethod"
                     value="pay-at-pickup"
+                    defaultChecked
                   />
                   Pay at pickup (no card needed)
                 </label>
