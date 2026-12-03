@@ -103,11 +103,18 @@ export type Order = {
   estimatedReturn?: string
 }
 
+export type Address = {
+  street: string
+  city: string
+  postcode: string
+}
+
 export type UserProfile = {
   id: string
   name: string
   email: string
   phone?: string
+  address?: Address
   role: Role
   isGuest?: boolean
 }
