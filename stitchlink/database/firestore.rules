@@ -1,15 +1,20 @@
 rules_version = '2';
 
-// Orders live under each user document; staff order access is gated by the Firebase user role.
+// Registered accounts must verify their email before any account data is read or written.
+// Guest (anonymous) sessions can place and track their own orders but never reach profile or account history.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isStaff() { return signedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'staff'; }
+    function isGuestSession() { return signedIn() && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'anonymous'; }
+    function verifiedAccount() { return signedIn() && (isGuestSession() || request.auth.token.get('email_verified', false) == true); }
+    function registeredCustomer() { return verifiedAccount() && !isGuestSession(); }
+    function isStaff() { return verifiedAccount() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'staff'; }
     function owns(field) { return signedIn() && resource.data[field] == request.auth.uid; }
+
     match /orders/{orderId} {
-      allow create: if signedIn() && request.resource.data.customerId == request.auth.uid;
-      allow read: if signedIn() && (isStaff() || resource.data.customerId == request.auth.uid);
-      allow update: if signedIn() && (isStaff() || (resource.data.customerId == request.auth.uid && request.resource.data.status == resource.data.status && request.resource.data.price == resource.data.price && request.resource.data.pickup == resource.data.pickup));
+      allow create: if verifiedAccount() && request.resource.data.customerId == request.auth.uid;
+      allow read: if verifiedAccount() && (isStaff() || resource.data.customerId == request.auth.uid);
+      allow update: if verifiedAccount() && (isStaff() || (resource.data.customerId == request.auth.uid && request.resource.data.status == resource.data.status && request.resource.data.price == resource.data.price && request.resource.data.pickup == resource.data.pickup));
       allow delete: if isStaff();
     }
     match /services/{serviceId} {
@@ -21,19 +26,19 @@ service cloud.firestore {
       allow write: if isStaff();
     }
     match /users/{userId} {
-      allow read: if signedIn() && (userId == request.auth.uid || isStaff());
-      allow create: if signedIn() && userId == request.auth.uid && request.resource.data.role == 'customer';
-      allow update: if signedIn() && userId == request.auth.uid && request.resource.data.role == resource.data.role;
+      allow read: if registeredCustomer() && (userId == request.auth.uid || isStaff());
+      allow create: if registeredCustomer() && userId == request.auth.uid && request.resource.data.role == 'customer';
+      allow update: if registeredCustomer() && userId == request.auth.uid && request.resource.data.role == resource.data.role;
       allow delete: if false;
 
       match /orders/{orderId} {
-        allow create: if signedIn()
+        allow create: if registeredCustomer()
           && userId == request.auth.uid
           && request.resource.data.id == orderId
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.customerId == request.auth.uid
           && request.resource.data.status == 'Order Received';
-        allow read: if signedIn() && (userId == request.auth.uid || isStaff());
+        allow read: if registeredCustomer() && (userId == request.auth.uid || isStaff());
         allow update: if isStaff()
           && request.resource.data.id == resource.data.id
           && request.resource.data.ownerId == resource.data.ownerId
@@ -43,7 +48,7 @@ service cloud.firestore {
     }
     match /publicTracking/{orderId} {
       allow get: if true;
-      allow create: if signedIn()
+      allow create: if verifiedAccount()
         && request.resource.data.id == orderId
         && request.resource.data.status in [
           'Order Received', 'Pickup Scheduled', 'Picked Up', 'In Progress',
@@ -53,16 +58,16 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'id', 'status', 'service', 'garment', 'pickup', 'updatedAt'
         ]);
-      allow update: if signedIn() && isStaff()
+      allow update: if isStaff()
         && request.resource.data.id == resource.data.id
         && request.resource.data.keys().hasOnly([
           'id', 'status', 'service', 'garment', 'pickup', 'updatedAt'
         ]);
-      allow delete: if signedIn() && isStaff();
+      allow delete: if isStaff();
     }
 
     match /profiles/{userId} {
-      allow read, write: if signedIn() && userId == request.auth.uid;
+      allow read, write: if registeredCustomer() && userId == request.auth.uid;
     }
   }
 }
