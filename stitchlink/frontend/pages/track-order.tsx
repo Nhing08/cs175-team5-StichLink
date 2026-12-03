@@ -3,13 +3,16 @@
 import { useState, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { STATUS_STEPS, statusIndex } from '../../backend/status'
-import { getPublicTrackingOrder, type PublicTrackingOrder } from '../../database/repositories/orders'
+import { getCustomerOrder, getPublicTrackingOrder, type PublicTrackingOrder } from '../../database/repositories/orders'
+import { OrderPhotoGallery } from '../components/order-photos'
 import type { Status } from '../types'
 
 type TrackOrderPageProps = {
   orderCode: string
   setOrderCode: (value: string) => void
   autoLookup?: boolean
+  // Signed-in (non-guest) customer id. Photos are private, so they are only shown to the order's owner.
+  viewerId?: string
 }
 
 // Fields the spec wants that the lookup may not return yet.
@@ -43,6 +46,7 @@ export function TrackOrderPage({
   orderCode,
   setOrderCode,
   autoLookup = false,
+  viewerId,
 }: TrackOrderPageProps) {
   const [submittedOrderCode, setSubmittedOrderCode] = useState(() =>
     autoLookup ? orderCode.trim().toUpperCase() : ''
@@ -59,6 +63,13 @@ export function TrackOrderPage({
     revalidateOnFocus: true,
   }
 )
+  // The public tracking record has no photos. If the viewer is signed in, try their own copy of
+  // the order (one read, not repeated); anyone else simply sees no photos.
+  const { data: ownOrder } = useSWR(
+    viewerId && order ? ['own-order-photos', viewerId, order.id] : null,
+    () => getCustomerOrder(viewerId!, order!.id),
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  )
   const lookupError = error
     ? 'Order tracking is temporarily unavailable. Please try again.'
     : ''
@@ -162,6 +173,9 @@ export function TrackOrderPage({
                 : `Pickup scheduled: ${formatDate(currentOrder.pickup)}`}
             </p>
             <p>Estimated return: {formatDate(currentOrder.estimatedReturn)}</p>
+            {ownOrder && ownOrder.id === currentOrder.id && (
+              <OrderPhotoGallery orderId={ownOrder.id} items={ownOrder.items} />
+            )}
           </div>
         )}
       </section>

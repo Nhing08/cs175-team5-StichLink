@@ -3,7 +3,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import useSWR from 'swr'
 import { pricingDisclaimer, sampleServices } from '../../backend/data/sample'
-import { listOrders } from '../../database/repositories/orders'
+import { listRecentOrders } from '../../database/repositories/orders'
 import type { UserProfile } from '../types'
 import { CartPage } from './cart'
 import type { CustomerCartItem } from './customer-types'
@@ -62,7 +62,7 @@ export function CustomerExperience({
     error: ordersError
   } = useSWR(
     profile ? `recent-customer-orders-${profile.id}` : null,
-    () => listOrders(profile!.id, 'customer')
+    () => listRecentOrders(profile!.id, 5)
   )
 
   function saveItem(item: CustomerCartItem) {
@@ -112,6 +112,12 @@ export function CustomerExperience({
         cart={cart}
         profile={profile}
         onBack={() => setView('cart')}
+        onOrderSaved={() => setCart([])}
+        onTrackOrder={code => {
+          setOrderCode(code)
+          setTrackFromLink(true)
+          setView('track')
+        }}
       />
     )
   }
@@ -122,6 +128,7 @@ export function CustomerExperience({
         orderCode={orderCode}
         setOrderCode={setOrderCode}
         autoLookup={trackFromLink}
+        viewerId={profile && !profile.isGuest ? profile.id : undefined}
       />
     )
   }
@@ -197,9 +204,16 @@ export function CustomerExperience({
       </section>
 
       <section className="recent-orders">
-        <div>
-          <p className="eyebrow">For your convenience</p>
-          <h2>{profile ? 'Recent Orders' : 'Keep up with your order'}</h2>
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">For your convenience</p>
+            <h2>{profile ? 'Recent Orders' : 'Keep up with your order'}</h2>
+          </div>
+          {profile && (
+            <button className="text-button" type="button" onClick={() => setView('history')}>
+              View All
+            </button>
+          )}
         </div>
         {profile ? (
           ordersLoading ? (

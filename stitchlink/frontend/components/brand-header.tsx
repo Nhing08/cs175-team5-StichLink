@@ -58,11 +58,8 @@ export function BrandHeader({
           <span aria-hidden="true">StitchLink</span>
         </button>
         <div className="header-actions">
-          <button className="header-icon-button header-cart-button"
-            aria-label={role === 'staff'
-              ? 'Create a new order'
-              : `Open cart, ${cartCount} orders`
-            }
+          {role !== 'staff' && <button className="header-icon-button header-cart-button"
+            aria-label={`Open cart, ${cartCount} orders`}
             onClick={openCart}
           >
             <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -71,15 +68,9 @@ export function BrandHeader({
               <circle cx="18" cy="20" r="1" />
             </svg>
             <span>Cart</span>
-            {role !== 'staff' && <span className="cart-count">{cartCount}</span>}
-          </button>
+            <span className="cart-count">{cartCount}</span>
+          </button>}
           {signedIn && !isGuest ? <>
-            <button className="header-icon-button"
-              aria-label="Notifications"
-              onClick={openNotifications}
-            >
-              Updates
-            </button>
             <button className="profile-button"
               aria-label="Open profile"
               onClick={() => navigate('profile')}
@@ -106,13 +97,11 @@ export function BrandHeader({
           <button onClick={() => navigate('dashboard')}>Dashboard</button>
           <button onClick={() => navigate('orders')}>Orders</button>
           <button onClick={() => navigate('completed')}>Completed Orders</button>
-          <button onClick={() => navigate('create')}>Add New Order</button>
           <button onClick={() => navigate('profile')}>Shop Profile</button>
           <button onClick={() => navigate('settings')}>Settings</button>
           <button onClick={logout}>Logout</button>
         </> : <>
           <button onClick={() => navigate('home')}>Home</button>
-          <button onClick={openCart}>Cart ({cartCount})</button>
           <button onClick={() => navigate('track')}>Track an Order</button>
           {signedIn && <>
             <button onClick={() => navigate('orders')}>Order History</button>
