@@ -8,6 +8,7 @@ import type { UserProfile } from '../types'
 import { CartPage } from './cart'
 import type { CustomerCartItem } from './customer-types'
 import { CheckoutPage } from './checkout'
+import { useTrackingLink } from '../checkout/tracking-link'
 import { OrderHistoryPage } from './order-history'
 import { QuestionScreen } from './question-screen'
 import { TrackOrderPage } from './track-order'
@@ -38,6 +39,14 @@ export function CustomerExperience({
   const [selected, setSelected] = useState<CustomerCartItem | undefined>()
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [orderCode, setOrderCode] = useState('')
+  const [trackFromLink, setTrackFromLink] = useState(false)
+
+  // Checkout's tracking link (/?track=SL-...) opens the tracking page.
+  useTrackingLink(code => {
+    setOrderCode(code)
+    setTrackFromLink(true)
+    setView('track')
+  })
 
   useEffect(() => {
     if (externalView) setView(externalView)
@@ -112,6 +121,7 @@ export function CustomerExperience({
       <TrackOrderPage
         orderCode={orderCode}
         setOrderCode={setOrderCode}
+        autoLookup={trackFromLink}
       />
     )
   }

@@ -9,6 +9,7 @@ import { StripePayment } from '../components/stripe-payment'
 import type { Order, UserProfile } from '../types'
 import type { CustomerCartItem } from './customer-types'
 import { TEMPORARY_PICKUP_FEE } from './cart'
+import { localDateString } from '../checkout/local-date'
 
 type CheckoutPageProps = {
   cart: CustomerCartItem[]
@@ -26,16 +27,14 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [pickupDate, setPickupDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  )
+  const [pickupDate, setPickupDate] = useState(() => localDateString())
   const [savedOrderId, setSavedOrderId] = useState('')
   const [savedPaymentMethod, setSavedPaymentMethod] = useState<'card' | 'pay-at-pickup'>('card')
   const [notificationError, setNotificationError] = useState('')
   const attemptId = useRef<string | null>(null)
   const submissionLock = useRef(false)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDateString()
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
   const pickupFee = cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
   const total = subtotal + pickupFee
