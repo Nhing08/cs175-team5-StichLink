@@ -192,6 +192,7 @@ export default function StitchLinkApp() {
           cart={cart}
           setCart={setCart}
           onSignIn={() => setShowAuth(true)}
+          onViewOrders={() => setView('orders')}
           signedIn={signedIn}
           profile={registeredProfile}
           showHistory={view === 'orders'}

@@ -169,6 +169,37 @@ export async function updateOrderStatus(ownerId: string, orderId: string, status
     await batch.commit()
 }
 
+export async function createStaffOrder(ownerId: string, orderId: string, order: Omit<Order, 'id' | 'ownerId' | 'customerId'>) {
+    const db = requireDb()
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'users', ownerId, 'orders', orderId), {
+        ...order,
+        id: orderId,
+        ownerId,
+        customerId: ownerId,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+    })
+    batch.set(doc(db, 'publicTracking', orderId), toPublicTrackingOrder(order, orderId))
+    await batch.commit()
+}
+
+export async function updateOrderDetails(ownerId: string, orderId: string, changes: Partial<Pick<Order, 'customer' | 'email' | 'phone' | 'notes' | 'price' | 'pickup'>>) {
+    const db = requireDb()
+    const orderRef = doc(db, 'users', ownerId, 'orders', orderId)
+    await setDoc(orderRef, {
+        ...changes,
+        updatedAt: serverTimestamp(),
+    }, { merge: true })
+
+    if (changes.pickup !== undefined) {
+        await setDoc(doc(db, 'publicTracking', orderId), {
+            pickup: changes.pickup,
+            updatedAt: serverTimestamp(),
+        }, { merge: true })
+    }
+}
+
 export async function removeOrder(ownerId: string, orderId: string) {
     await deleteDoc(doc(requireDb(), 'users', ownerId, 'orders', orderId))
 }

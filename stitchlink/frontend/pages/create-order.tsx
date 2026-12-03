@@ -1,6 +1,13 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
+import { createStaffOrder } from '../../database/repositories/orders'
+import type { UserProfile } from '../types'
+
+type CreateOrderPageProps = {
+  profile: UserProfile
+  onCreated: () => void
+}
 
 const garments = ['Dress', 'Pants', 'Shirt', 'Jacket', 'Skirt', 'Other']
 const services = [
@@ -12,11 +19,13 @@ const services = [
   'Other',
 ]
 
-export function CreateOrderPage() {
+export function CreateOrderPage({ profile, onCreated }: CreateOrderPageProps) {
   const [submitted, setSubmitted] = useState(false)
   const [contactError, setContactError] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
 
@@ -26,13 +35,43 @@ export function CreateOrderPage() {
       return
     }
 
+    setSaving(true)
+    setSaveError('')
+    const orderId = `SL-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
+    const name = String(form.get('name') ?? '').trim()
+    const email = String(form.get('email') ?? '').trim()
+    const phone = String(form.get('phone') ?? '').trim()
+    const garment = String(form.get('garment') ?? '')
+    const service = String(form.get('service') ?? '')
+    const notes = String(form.get('notes') ?? '').trim()
+
+    try {
+      await createStaffOrder(profile.id, orderId, {
+        customer: name,
+        email: email || undefined,
+        phone: phone || undefined,
+        garment,
+        service,
+        price: 0,
+        pickup: 'To be scheduled',
+        status: 'Order Received',
+        notes: notes || undefined,
+        orderDate: new Date().toISOString(),
+      })
+      setSubmitted(true)
+      onCreated()
+    } catch (reason) {
+      setSaveError(reason instanceof Error ? reason.message : 'The order could not be created.')
+    } finally {
+      setSaving(false)
+    }
     setContactError('')
-    setSubmitted(true)
   }
 
   function handleReset() {
     setSubmitted(false)
     setContactError('')
+    setSaveError('')
   }
 
   return (
@@ -120,16 +159,18 @@ export function CreateOrderPage() {
             <button type="reset" className="button button-secondary">
               Cancel
             </button>
-            <button type="submit" className="button button-primary">
-              Create Order
+            <button type="submit" className="button button-primary" disabled={saving}>
+              {saving ? 'Creating…' : 'Create Order'}
             </button>
           </div>
 
           {submitted && (
             <p className="success-message" role="status">
-              Order drafted successfully. The shop will review the details and
-              confirm the price.
+              Order created successfully. The shop can now review it and confirm the price.
             </p>
+          )}
+          {saveError && (
+            <p className="form-error" role="alert">{saveError}</p>
           )}
         </form>
       </section>

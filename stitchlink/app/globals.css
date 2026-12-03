@@ -2870,6 +2870,14 @@ body:has(.flow-page, .customer-home)
 .recent-order-card {
   padding: 16px 0;
   border-top: 1px solid var(--line);
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .recent-order-card > div {

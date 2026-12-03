@@ -832,7 +832,14 @@ export function Workspace({
     )
   }
 
-  if (view === 'create') return <CreateOrderPage />
+  if (view === 'create') {
+    return (
+      <CreateOrderPage
+        profile={profile}
+        onCreated={() => mutate()}
+      />
+    )
+  }
   if (view === 'profile') {
     return <Profile services={services} setServices={setServices} />
   }

@@ -22,6 +22,7 @@ type CustomerExperienceProps = {
   externalView?: 'home' | 'cart' | 'track' | 'history'
   cart: CustomerCartItem[]
   setCart: Dispatch<SetStateAction<CustomerCartItem[]>>
+  onViewOrders: () => void
 }
 
 export function CustomerExperience({
@@ -31,7 +32,8 @@ export function CustomerExperience({
   showHistory = false,
   externalView,
   cart,
-  setCart
+  setCart,
+  onViewOrders,
 }: CustomerExperienceProps) {
   const [view, setView] = useState<CustomerView>(
     externalView ?? (showHistory ? 'history' : 'home')
@@ -224,13 +226,18 @@ export function CustomerExperience({
             </p>
           ) : recentOrders.length ?
             recentOrders.map(order => (
-              <article className="recent-order-card" key={order.id}>
+              <button
+                className="recent-order-card"
+                type="button"
+                key={order.id}
+                onClick={onViewOrders}
+              >
                 <div>
                   <strong>{order.id}</strong>
                   <span>{order.service}</span>
                 </div>
                 <span className="status-pill">{order.status}</span>
-              </article>
+              </button>
             )) : (
               <p>
                 No orders yet. Orders from this signed-in or guest session will appear here.
