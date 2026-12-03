@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-type View = 'dashboard' | 'orders' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
+type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
 
 type HeaderProps = {
   signedIn: boolean
@@ -105,6 +105,7 @@ export function BrandHeader({
         {role === 'staff' ? <>
           <button onClick={() => navigate('dashboard')}>Dashboard</button>
           <button onClick={() => navigate('orders')}>Orders</button>
+          <button onClick={() => navigate('completed')}>Completed Orders</button>
           <button onClick={() => navigate('create')}>Add New Order</button>
           <button onClick={() => navigate('profile')}>Shop Profile</button>
           <button onClick={() => navigate('settings')}>Settings</button>

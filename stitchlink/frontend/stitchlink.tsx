@@ -24,16 +24,7 @@ import { firebaseAuth, firebaseConfigured } from '../database/firebase/client'
 import type { UserProfile } from './types'
 import type { CustomerCartItem } from './pages/customer-types'
 
-type View =
-  | 'dashboard'
-  | 'orders'
-  | 'create'
-  | 'profile'
-  | 'settings'
-  | 'home'
-  | 'cart'
-  | 'track'
-
+type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
 export default function StitchLinkApp() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null)

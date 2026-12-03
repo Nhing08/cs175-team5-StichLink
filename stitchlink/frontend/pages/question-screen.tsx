@@ -45,7 +45,7 @@ export function QuestionScreen({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!photos.front || !photos.back) return
+    
 
     const quantity =
       isStandardButtonService && answers['Number of buttons to replace'] === '2 buttons' ? 2 : 1
@@ -172,7 +172,7 @@ export function QuestionScreen({
               onFileChange={front =>
                 setPhotos(current => ({ ...current, front }))
               }
-              required
+              
             />
 
             <PhotoUpload
@@ -182,7 +182,7 @@ export function QuestionScreen({
               onFileChange={back =>
                 setPhotos(current => ({ ...current, back }))
               }
-              required
+              
             />
 
           </div>

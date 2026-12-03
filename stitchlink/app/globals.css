@@ -2682,6 +2682,60 @@ body:has(.flow-page, .customer-home)
   margin: 22px 0;
   font-size: 24px;
 }
+.tracking-steps {
+  display: flex;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+}
+
+.tracking-steps span {
+  flex: 1 0 5.5rem;
+  position: relative;
+  padding-top: 2.4rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #000000;
+}
+
+/* the circle above the label */
+.tracking-steps span::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #ead3cd;
+  z-index: 1;
+}
+
+/* the line joining it to the previous circle */
+.tracking-steps span::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: #d9c4be;
+}
+
+.tracking-steps span:first-child::after {
+  display: none;
+}
+
+/* completed and current steps */
+.tracking-steps span.active {
+  color: #2b1d17;
+  font-weight: 600;
+}
+
+.tracking-steps span.active::before,
+.tracking-steps span.active::after {
+  background: #b99a8a;
+}
 
 .tracking-result {
   margin-top: 32px;
@@ -2689,22 +2743,7 @@ body:has(.flow-page, .customer-home)
   border-top: 1px solid var(--line);
 }
 
-.tracking-steps {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
-  margin: 20px 0;
-}
 
-.tracking-steps span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.tracking-steps span.active {
-  color: var(--ink);
-  font-weight: 700;
-}
 
 @media (max-width: 760px) {
   .customer-home {
@@ -2736,10 +2775,6 @@ body:has(.flow-page, .customer-home)
     font-size: 16px;
   }
 
-  .tracking-steps {
-    grid-template-columns: repeat(4, 1fr);
-    row-gap: 14px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -4239,4 +4274,166 @@ body:has(.flow-page, .customer-home)
 
 nextjs-portal {
   display: none !important;
+}
+
+/* ===== Shop order screen polish (scoped so it outranks older rules) ===== */
+
+.order-details .status-stepper {
+  display: flex;
+  grid-template-columns: none;
+  gap: 0;
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.order-details .status-stepper li {
+  flex: 1 0 6rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #8a7a73;
+}
+
+/* kill the old dots on every span, then restyle */
+.order-details .status-stepper li > span {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.order-details .status-stepper li > span::before,
+.order-details .status-stepper li > span::after {
+  content: none;
+}
+
+/* line joining each circle to the previous one */
+.order-details .status-stepper li:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  top: 17px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: #e6d7d1;
+}
+
+.order-details .status-stepper li > span.status-step-number {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f1e6e1;
+  color: #8a7a73;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.order-details .status-stepper li.done,
+.order-details .status-stepper li.active {
+  color: #2b1d17;
+  font-weight: 600;
+}
+
+.order-details .status-stepper li.done > span.status-step-number {
+  background: #3f7a55;
+  color: #fff;
+}
+
+.order-details .status-stepper li.active > span.status-step-number {
+  background: #6b4334;
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(107, 67, 52, 0.15);
+}
+
+.order-details .status-stepper li.done::before,
+.order-details .status-stepper li.active::before {
+  background: #3f7a55;
+}
+
+/* long order numbers wrap instead of scrolling sideways */
+.order-list {
+  overflow-x: hidden;
+}
+
+.order-list-number,
+.order-detail-heading h2 {
+  overflow-wrap: anywhere;
+}
+
+.order-detail-heading h2 {
+  font-size: clamp(1.25rem, 2.2vw, 1.9rem);
+}
+
+/* customer card: name, email and phone stacked normally */
+.order-details .detail-card:not(.order-summary-card) p {
+  display: block;
+  line-height: 1.6;
+}
+
+/* status buttons */
+.order-details .status-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+/* remove the tiny dots */
+.order-details .status-stepper li::after,
+.order-details .status-stepper li > span::before,
+.order-details .status-stepper li > span::after,
+.order-details .status-stepper li > span.status-step-number::before,
+.order-details .status-stepper li > span.status-step-number::after,
+.order-details .status-stepper li:first-child::before {
+  content: none !important;
+  display: none !important;
+}
+/* keep the step circles a fixed size */
+.order-details .status-stepper li > span.status-step-number {
+  flex: 0 0 36px !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  max-width: 36px !important;
+  max-height: 36px !important;
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+
+/* the whole step keeps its width too, so the row scrolls instead of squeezing */
+.order-details .status-stepper li {
+  flex: 1 0 6rem !important;
+  min-width: 6rem;
+}
+
+.workspace-card .metric-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 24px;
+  width: 100%;
+}
+
+.workspace-card .metric-grid .metric-card {
+  width: auto !important;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .workspace-card .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
 }
