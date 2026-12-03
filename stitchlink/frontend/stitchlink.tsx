@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { onAuthStateChanged, type User } from 'firebase/auth'
+import { onAuthStateChanged } from 'firebase/auth'
 import { BrandHeader } from './components/brand-header'
 import { BrandFooter } from './components/brand-footer'
 import { Workspace } from './pages/workspace'
@@ -9,8 +9,16 @@ import { AuthPage } from './pages/auth'
 import { CustomerExperience } from './pages/customer'
 import { ProfilePage } from './pages/profile'
 import {
-  continueAsGuest, getFirebaseErrorMessage, getUserProfile,
-  logOut, sendPasswordReset, signIn, signUp
+  type AccountResult,
+  checkEmailVerification,
+  continueAsGuest,
+  getFirebaseErrorMessage,
+  logOut,
+  resendVerificationEmail,
+  resolveAccount,
+  sendPasswordReset,
+  signIn,
+  signUp
 } from '../backend/auth/firebase-auth'
 import { firebaseAuth, firebaseConfigured } from '../database/firebase/client'
 import type { UserProfile } from './types'
@@ -19,23 +27,33 @@ import type { CustomerCartItem } from './pages/customer-types'
 type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
 export default function StitchLinkApp() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null)
   const [view, setView] = useState<View>('dashboard')
   const [showAuth, setShowAuth] = useState(false)
   const [authReady, setAuthReady] = useState(!firebaseConfigured)
   const [sessionError, setSessionError] = useState('')
   const [cart, setCart] = useState<CustomerCartItem[]>([])
 
-  const acceptUser = useCallback(async (user: User) => {
-    const nextProfile = await getUserProfile(user)
-    setProfile({ ...nextProfile, isGuest: user.isAnonymous })
+  const applyAccount = useCallback((account: AccountResult) => {
+    if (account.status === 'unverified') {
+      setProfile(null)
+      setPendingVerificationEmail(account.email)
+      return
+    }
+    setPendingVerificationEmail(null)
+    setProfile(account.profile)
   }, [])
 
   useEffect(() => {
     if (!firebaseConfigured || !firebaseAuth) return
     return onAuthStateChanged(firebaseAuth, async user => {
       try {
-        if (user) await acceptUser(user)
-        else setProfile(null)
+        if (user) {
+          applyAccount(await resolveAccount(user))
+        } else {
+          setProfile(null)
+          setPendingVerificationEmail(null)
+        }
       } catch (error) {
         setSessionError(getFirebaseErrorMessage(error, 'Could not load your account.'))
         setProfile(null)
@@ -43,17 +61,35 @@ export default function StitchLinkApp() {
         setAuthReady(true)
       }
     })
-  }, [acceptUser])
+  }, [applyAccount])
 
   async function handleSignIn(email: string, password: string) {
-    await signIn(email, password)
+    applyAccount(await signIn(email, password))
     setShowAuth(false)
     setSessionError('')
   }
 
   async function handleSignUp(name: string, email: string, password: string) {
-    await signUp(name, email, password)
+    const { email: createdEmail } = await signUp(name, email, password)
+    setProfile(null)
+    setPendingVerificationEmail(createdEmail)
     setSessionError('')
+  }
+
+  async function handleCheckVerification() {
+    const account = await checkEmailVerification()
+    if (account.status === 'unverified') {
+      throw new Error('Your email is still not verified. Open the verification link in your inbox, then check again.')
+    }
+    applyAccount(account)
+    setShowAuth(false)
+    setSessionError('')
+  }
+
+  async function handleReturnToSignIn() {
+    await logOut()
+    setPendingVerificationEmail(null)
+    setShowAuth(true)
   }
 
   async function handlePasswordReset(email: string) {
@@ -61,7 +97,7 @@ export default function StitchLinkApp() {
   }
 
   async function handleGuest() {
-    await continueAsGuest()
+    applyAccount(await continueAsGuest())
     setShowAuth(false)
     setSessionError('')
   }
@@ -69,8 +105,10 @@ export default function StitchLinkApp() {
   async function handleLogout() {
     if (firebaseAuth?.currentUser) await logOut()
     setProfile(null)
+    setPendingVerificationEmail(null)
     setView('dashboard')
     setShowAuth(false)
+    setSessionError('')
   }
 
   function handleNavigate(nextView: View) {
@@ -89,6 +127,8 @@ export default function StitchLinkApp() {
   const signedIn = Boolean(profile)
   const isStaff = profile?.role === 'staff'
   const canEditProfile = signedIn && !profile?.isGuest
+  const registeredProfile = canEditProfile ? profile : null
+  const showAuthPage = Boolean(pendingVerificationEmail) || showAuth
 
   const customerExternalView =
     view === 'home' || view === 'cart' || view === 'track'
@@ -129,12 +169,16 @@ export default function StitchLinkApp() {
             onLogout={handleLogout}
           />
         )
-      ) : showAuth ? (
+      ) : showAuthPage ? (
         <AuthPage
+          pendingVerificationEmail={pendingVerificationEmail}
           onSignIn={handleSignIn}
           onSignUp={handleSignUp}
           onPasswordReset={handlePasswordReset}
           onGuest={handleGuest}
+          onResendVerification={resendVerificationEmail}
+          onCheckVerification={handleCheckVerification}
+          onReturnToSignIn={handleReturnToSignIn}
           error={sessionError}
         />
       ) : canEditProfile && profile && view === 'profile' ? (
@@ -149,7 +193,7 @@ export default function StitchLinkApp() {
           setCart={setCart}
           onSignIn={() => setShowAuth(true)}
           signedIn={signedIn}
-          profile={profile}
+          profile={registeredProfile}
           showHistory={view === 'orders'}
           externalView={customerExternalView}
         />

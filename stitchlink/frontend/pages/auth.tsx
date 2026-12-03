@@ -3,81 +3,152 @@
 import { useState, type FormEvent } from 'react'
 import { getFirebaseErrorMessage } from '../../backend/auth/firebase-auth'
 
+type AuthMode = 'signin' | 'signup' | 'reset'
+
 type AuthPageProps = {
+  pendingVerificationEmail?: string | null
   onSignIn: (email: string, password: string) => Promise<void>
   onSignUp: (name: string, email: string, password: string) => Promise<void>
   onPasswordReset: (email: string) => Promise<void>
   onGuest: () => Promise<void>
+  onResendVerification: () => Promise<void>
+  onCheckVerification: () => Promise<void>
+  onReturnToSignIn: () => Promise<void>
   error?: string
 }
 
 export function AuthPage({
+  pendingVerificationEmail,
   onSignIn,
   onSignUp,
   onPasswordReset,
   onGuest,
+  onResendVerification,
+  onCheckVerification,
+  onReturnToSignIn,
   error,
 }: AuthPageProps) {
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin')
+  const [mode, setMode] = useState<AuthMode>('signin')
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState('')
   const [message, setMessage] = useState('')
 
-  function switchMode(nextMode: 'signin' | 'signup' | 'reset') {
+  function switchMode(nextMode: AuthMode) {
     setMode(nextMode)
     setFormError('')
     setMessage('')
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-
+  async function runAction(action: () => Promise<void>, fallback: string) {
     setBusy(true)
     setFormError('')
     setMessage('')
     try {
-      const email = String(form.get('email') ?? '')
-
-      if (mode === 'signup') {
-        await onSignUp(
-          String(form.get('name') ?? ''),
-          email,
-          String(form.get('password') ?? '')
-        )
-        setMessage(
-          'Account created. Check your inbox and spam folder for a Firebase verification link.'
-        )
-        setMode('signin')
-      } else if (mode === 'reset') {
-        await onPasswordReset(email)
-        setMessage(
-          'If an account uses that address, Firebase will email a password reset link.'
-        )
-      } else {
-        await onSignIn(email, String(form.get('password') ?? ''))
-      }
+      await action()
     } catch (reason) {
-      setFormError(
-        getFirebaseErrorMessage(
-          reason,
-          'We could not complete that request. Please try again.'
-        )
-      )
+      setFormError(getFirebaseErrorMessage(reason, fallback))
     } finally {
       setBusy(false)
     }
   }
 
-  async function guest() {
-    setBusy(true)
-    setFormError('')
-    try { await onGuest() }
-    catch (reason) {
-      setFormError(
-        getFirebaseErrorMessage(reason, 'Guest sign-in is unavailable.'))
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') ?? '')
+    const email = String(form.get('email') ?? '')
+    const password = String(form.get('password') ?? '')
+
+    if (mode === 'signup') {
+      await runAction(
+        () => onSignUp(name, email, password),
+        'We could not create your account. Please try again.'
+      )
+      return
     }
-    finally { setBusy(false) }
+
+    if (mode === 'reset') {
+      await runAction(async () => {
+        await onPasswordReset(email)
+        setMessage('If an account uses that address, Firebase will email a password reset link.')
+      }, 'We could not send the reset link. Please try again.')
+      return
+    }
+
+    await runAction(
+      () => onSignIn(email, password),
+      'We could not sign you in. Please try again.'
+    )
+  }
+
+  async function resendVerification() {
+    await runAction(async () => {
+      await onResendVerification()
+      setMessage(`We sent a new verification link to ${pendingVerificationEmail}. It can take a few minutes to arrive.`)
+    }, 'We could not resend the verification email. Please try again.')
+  }
+
+  async function returnToSignIn() {
+    switchMode('signin')
+    await runAction(onReturnToSignIn, 'We could not sign you out. Please try again.')
+  }
+
+  if (pendingVerificationEmail) {
+    return (
+      <main className="auth-page">
+        <section className="auth-panel" aria-labelledby="verify-title">
+          <img className="auth-logo" src="/stitchlink.png" alt="StitchLink Alterations" />
+          <p className="eyebrow">One more step</p>
+          <h1 id="verify-title">Verify your email</h1>
+          <p className="auth-copy">
+            Your email address has not been verified yet. We sent a verification link to{' '}
+            <strong>{pendingVerificationEmail}</strong>. Open the link, then come back here to continue.
+          </p>
+
+          {(formError || error) && (
+            <p className="form-error" role="alert">
+              {formError || error}
+            </p>
+          )}
+
+          {message && (
+            <p className="success-message" role="status">
+              {message}
+            </p>
+          )}
+
+          <button
+            className="button button-primary"
+            type="button"
+            disabled={busy}
+            onClick={() => runAction(
+              onCheckVerification,
+              'We could not check your verification status. Please try again.'
+            )}
+          >
+            {busy ? 'Please wait…' : 'I have verified my email'}
+          </button>
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={busy}
+            onClick={resendVerification}
+          >
+            Resend verification email
+          </button>
+
+          <p className="auth-benefits">
+            Check your spam folder if the email does not arrive within a few minutes.
+          </p>
+
+          <div className="auth-links">
+            <button className="text-button" type="button" disabled={busy} onClick={returnToSignIn}>
+              Back to sign in
+            </button>
+          </div>
+        </section>
+      </main>
+    )
   }
 
   const title =
@@ -131,8 +202,15 @@ export function AuthPage({
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 minLength={8}
                 required
+                aria-describedby={mode === 'signup' ? 'password-hint' : undefined}
               />
             </label>
+          )}
+
+          {mode === 'signup' && (
+            <p className="auth-benefits" id="password-hint">
+              At least 8 characters, including a letter and a number.
+            </p>
           )}
 
           {(formError || error) && (
@@ -172,7 +250,7 @@ export function AuthPage({
           <button
             className="text-button"
             type="button"
-            onClick={() => switchMode(mode == 'signup' ? 'signin' : 'signup')}
+            onClick={() => switchMode(mode === 'signup' ? 'signin' : 'signup')}
           >
             {mode === 'signup'
               ? 'Already have an account? Sign in'
@@ -185,7 +263,7 @@ export function AuthPage({
             <button
               className="text-button guest-link"
               type="button"
-              onClick={guest}
+              onClick={() => runAction(onGuest, 'Guest sign-in is unavailable right now.')}
               disabled={busy}
             >
               Continue as a guest
