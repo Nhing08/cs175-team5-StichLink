@@ -2,38 +2,89 @@
 
 import { useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { STATUS_STEPS } from '../../backend/status'
-import { getPublicTrackingOrder, type PublicTrackingOrder } from '../../database/repositories/orders'
+import { STATUS_STEPS, statusIndex } from '../../backend/status'
+import { getCustomerOrder, getPublicTrackingOrder, type PublicTrackingOrder } from '../../database/repositories/orders'
+import { OrderPhotoGallery } from '../components/order-photos'
 import type { Status } from '../types'
 
 type TrackOrderPageProps = {
   orderCode: string
   setOrderCode: (value: string) => void
   autoLookup?: boolean
+  // Signed-in (non-guest) customer id. Photos are private, so they are only shown to the order's owner.
+  viewerId?: string
+}
+
+// Fields the spec wants that the lookup may not return yet.
+// They are optional, so nothing breaks while they are missing.
+type TrackingView = PublicTrackingOrder & {
+  firstName?: string
+  items?: { garment: string; service: string }[]
+  estimatedReturn?: unknown
+}
+
+function formatDate(value: unknown): string {
+  if (value == null || value === '') return 'To be confirmed'
+  if (typeof value === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value))
+      return new Date(`${value}T00:00:00`).toLocaleDateString()
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value))
+      return new Date(value).toLocaleDateString()
+    return value
+  }
+  if (typeof value === 'number') return new Date(value).toLocaleDateString()
+  if (value instanceof Date) return value.toLocaleDateString()
+  if (
+    typeof value === 'object' &&
+    typeof (value as { toDate?: unknown }).toDate === 'function'
+  )
+    return (value as { toDate: () => Date }).toDate().toLocaleDateString()
+  return 'To be confirmed'
 }
 
 export function TrackOrderPage({
   orderCode,
   setOrderCode,
   autoLookup = false,
+  viewerId,
 }: TrackOrderPageProps) {
   const [submittedOrderCode, setSubmittedOrderCode] = useState(() =>
     autoLookup ? orderCode.trim().toUpperCase() : ''
   )
   const {
-    data: order,
-    error,
-    isLoading,
-  } = useSWR<PublicTrackingOrder | undefined>(
-    submittedOrderCode ? `public-tracking-${submittedOrderCode}` : null,
-    () => getPublicTrackingOrder(submittedOrderCode)
+  data: order,
+  error,
+  isLoading,
+} = useSWR<PublicTrackingOrder | undefined>(
+  submittedOrderCode ? `public-tracking-${submittedOrderCode}` : null,
+  () => getPublicTrackingOrder(submittedOrderCode),
+  {
+    refreshInterval: latest => (latest?.status === 'Completed' ? 0 : 15000),
+    revalidateOnFocus: true,
+  }
+)
+  // The public tracking record has no photos. If the viewer is signed in, try their own copy of
+  // the order (one read, not repeated); anyone else simply sees no photos.
+  const { data: ownOrder } = useSWR(
+    viewerId && order ? ['own-order-photos', viewerId, order.id] : null,
+    () => getCustomerOrder(viewerId!, order!.id),
+    { revalidateOnFocus: false, shouldRetryOnError: false }
   )
   const lookupError = error
     ? 'Order tracking is temporarily unavailable. Please try again.'
     : ''
   const notFound = Boolean(submittedOrderCode) && !isLoading && !error && !order
-  const currentOrder =
+  const currentOrder = (
     submittedOrderCode === orderCode.trim().toUpperCase() ? order : undefined
+  ) as TrackingView | undefined
+
+  const currentStep = currentOrder ? statusIndex(currentOrder.status) : -1
+
+  const itemLabels: string[] = currentOrder
+    ? currentOrder.items?.length
+      ? currentOrder.items.map(item => `${item.garment} · ${item.service}`)
+      : [`${currentOrder.garment} · ${currentOrder.service}`]
+    : []
 
   function findOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -91,13 +142,17 @@ export function TrackOrderPage({
           <div className="tracking-result">
             <h2>{currentOrder.id}</h2>
 
+            {currentOrder.firstName && (
+              <p>Hi {currentOrder.firstName}, here&apos;s where your order is.</p>
+            )}
+
             <div
               className="tracking-steps"
               aria-label={`Order status: ${currentOrder.status}`}
             >
-              {STATUS_STEPS.map((step: Status) => (
+              {STATUS_STEPS.map((step: Status, index: number) => (
                 <span
-                  className={step === currentOrder.status ? 'active' : ''}
+                  className={index <= currentStep ? 'active' : ''}
                   aria-current={step === currentOrder.status ? 'step' : undefined}
                   key={step}
                 >
@@ -106,10 +161,21 @@ export function TrackOrderPage({
               ))}
             </div>
 
+            <h3>Items</h3>
+            <ul>
+              {itemLabels.map((label, index) => (
+                <li key={`${label}-${index}`}>{label}</li>
+              ))}
+            </ul>
             <p>
-              {currentOrder.garment} · {currentOrder.service}
+              {currentStep >= 2
+                ? `Pickup: Completed (scheduled for ${formatDate(currentOrder.pickup)})`
+                : `Pickup scheduled: ${formatDate(currentOrder.pickup)}`}
             </p>
-            <p>Estimated return: {currentOrder.pickup || 'To be confirmed'}</p>
+            <p>Estimated return: {formatDate(currentOrder.estimatedReturn)}</p>
+            {ownOrder && ownOrder.id === currentOrder.id && (
+              <OrderPhotoGallery orderId={ownOrder.id} items={ownOrder.items} />
+            )}
           </div>
         )}
       </section>

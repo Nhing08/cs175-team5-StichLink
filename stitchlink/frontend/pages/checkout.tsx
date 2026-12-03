@@ -1,23 +1,23 @@
 'use client'
 
 import { useRef, useState, type FormEvent } from 'react'
-import {
-  preparePayAtPickupOrder,
-  startTailoringCheckout,
-} from '../../app/actions/stripe-checkout'
 import { notifyOrderByEmail } from '../order-notifications'
 import { ensureCustomerIdentity } from '../../backend/auth/firebase-auth'
 import { firebaseConfigured } from '../../database/firebase/client'
 import { createCustomerOrder } from '../../database/repositories/orders'
 import { StripePayment } from '../components/stripe-payment'
-import type { Order, UserProfile } from '../types'
+import { OrderPhotoGallery } from '../components/order-photos'
+import type { Order, OrderItem, UserProfile } from '../types'
 import type { CustomerCartItem } from './customer-types'
 import { TEMPORARY_PICKUP_FEE } from './cart'
+import { localDateString } from '../checkout/local-date'
 
 type CheckoutPageProps = {
   cart: CustomerCartItem[]
   profile: UserProfile | null
   onBack: () => void
+  onOrderSaved?: () => void
+  onTrackOrder?: (orderCode: string) => void
 }
 
 function getItemTotal(item: CustomerCartItem) {
@@ -25,21 +25,20 @@ function getItemTotal(item: CustomerCartItem) {
   return unitPrice * (item.quantity ?? 1)
 }
 
-export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
+export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder }: CheckoutPageProps) {
   const [clientSecret, setClientSecret] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [pickupDate, setPickupDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  )
+  const [pickupDate, setPickupDate] = useState(() => localDateString())
   const [savedOrderId, setSavedOrderId] = useState('')
   const [savedPaymentMethod, setSavedPaymentMethod] = useState<'card' | 'pay-at-pickup'>('card')
   const [notificationError, setNotificationError] = useState('')
+  const [confirmedItems, setConfirmedItems] = useState<OrderItem[]>([])
   const attemptId = useRef<string | null>(null)
   const submissionLock = useRef(false)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDateString()
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
   const pickupFee = cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
   const total = subtotal + pickupFee
@@ -50,7 +49,7 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
 
   async function beginPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!firebaseConfigured || submissionLock.current) return
+    if (!firebaseConfigured || submissionLock.current || cart.length === 0) return
 
     submissionLock.current = true
     const form = new FormData(event.currentTarget)
@@ -58,6 +57,7 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
     setError('')
     setNotificationError('')
     let persistedOrderId = ''
+    let orderSaved = false
 
     try {
       const contact = {
@@ -76,23 +76,21 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
       const stableAttemptId = attemptId.current ?? crypto.randomUUID()
       attemptId.current = stableAttemptId
       const orderId = `SL-${stableAttemptId.replaceAll('-', '').toUpperCase()}`
-      const checkoutItems = cart.map(item => ({
-        serviceId: item.service.id ?? '',
-        garment: item.garment,
-        material: item.material,
-        answers: item.answers,
-        quantity: item.quantity ?? 1,
-      }))
+      if (paymentMethod === 'card') {
+        throw new Error('Card payments are not available yet. Please choose pay at pickup.')
+      }
 
-      const session =
-        paymentMethod === 'pay-at-pickup'
-          ? await preparePayAtPickupOrder(checkoutItems, contact)
-          : await startTailoringCheckout(
-              checkoutItems,
-              contact,
-              stableAttemptId,
-              orderId
-            )
+      const session = {
+        totalCents: Math.round(total * 100),
+        items: cart.map(item => ({
+          garment: item.garment,
+          material: item.material,
+          service: item.service.name,
+          answers: item.answers,
+          price: getItemTotal(item) / (item.quantity ?? 1),
+          quantity: item.quantity ?? 1,
+        })),
+      }
 
       const orderItems = session.items.map((item, index) => ({
         id: `${orderId}-${index + 1}`,
@@ -130,12 +128,24 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
         identity.id,
         orderId,
         order,
-        cart.map(item => item.photos ?? {})
+        cart.map(item => item.photos)
       )
 
       persistedOrderId = orderId
+      orderSaved = true
+      setConfirmedItems(
+        cart.map((item, index) => ({
+          id: `${orderId}-${index + 1}`,
+          garment: item.garment,
+          service: item.service.name,
+          answers: {},
+          price: 0,
+          photos: item.photos,
+        }))
+      )
       setSavedOrderId(orderId)
       setSavedPaymentMethod(paymentMethod)
+      onOrderSaved?.()
       if (paymentMethod === 'pay-at-pickup') {
         setConfirmed(true)
         void notifyOrderByEmail('created', orderId).catch(() => {
@@ -160,7 +170,7 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
           : message
       )
     } finally {
-      submissionLock.current = false
+      if (!orderSaved) submissionLock.current = false
       setBusy(false)
     }
   }
@@ -194,9 +204,19 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
               {notificationError}
             </p>
           )}
+          <OrderPhotoGallery
+            orderId={savedOrderId}
+            heading="Photos you sent"
+            items={confirmedItems}
+          />
           <a
             className="button button-secondary"
             href={`/?track=${encodeURIComponent(savedOrderId)}`}
+            onClick={event => {
+              if (!onTrackOrder) return
+              event.preventDefault()
+              onTrackOrder(savedOrderId)
+            }}
           >
             Track your order
           </a>
@@ -282,19 +302,15 @@ export function CheckoutPage({ cart, profile, onBack }: CheckoutPageProps) {
               <fieldset className="payment-options">
                 <legend>Payment method</legend>
                 <label>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="card"
-                    defaultChecked
-                  />
-                  Pay by card with Stripe
+                  <input type="radio" name="paymentMethod" value="card" disabled />
+                  Pay by card with Stripe (coming soon)
                 </label>
                 <label>
                   <input
                     type="radio"
                     name="paymentMethod"
                     value="pay-at-pickup"
+                    defaultChecked
                   />
                   Pay at pickup (no card needed)
                 </label>

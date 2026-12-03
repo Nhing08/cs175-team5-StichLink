@@ -3,11 +3,12 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import useSWR from 'swr'
 import { pricingDisclaimer, sampleServices } from '../../backend/data/sample'
-import { listOrders } from '../../database/repositories/orders'
+import { listRecentOrders } from '../../database/repositories/orders'
 import type { UserProfile } from '../types'
 import { CartPage } from './cart'
 import type { CustomerCartItem } from './customer-types'
 import { CheckoutPage } from './checkout'
+import { useTrackingLink } from '../checkout/tracking-link'
 import { OrderHistoryPage } from './order-history'
 import { QuestionScreen } from './question-screen'
 import { TrackOrderPage } from './track-order'
@@ -38,6 +39,14 @@ export function CustomerExperience({
   const [selected, setSelected] = useState<CustomerCartItem | undefined>()
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [orderCode, setOrderCode] = useState('')
+  const [trackFromLink, setTrackFromLink] = useState(false)
+
+  // Checkout's tracking link (/?track=SL-...) opens the tracking page.
+  useTrackingLink(code => {
+    setOrderCode(code)
+    setTrackFromLink(true)
+    setView('track')
+  })
 
   useEffect(() => {
     if (externalView) {
@@ -63,7 +72,7 @@ export function CustomerExperience({
     error: ordersError,
   } = useSWR(
     profile ? `recent-customer-orders-${profile.id}` : null,
-    () => listOrders(profile!.id, 'customer')
+    () => listRecentOrders(profile!.id, 5)
   )
 
   const startOrder = () => {
@@ -125,6 +134,12 @@ export function CustomerExperience({
         cart={cart}
         profile={profile}
         onBack={() => setView('cart')}
+        onOrderSaved={() => setCart([])}
+        onTrackOrder={code => {
+          setOrderCode(code)
+          setTrackFromLink(true)
+          setView('track')
+        }}
       />
     )
   }
@@ -134,6 +149,8 @@ export function CustomerExperience({
       <TrackOrderPage
         orderCode={orderCode}
         setOrderCode={setOrderCode}
+        autoLookup={trackFromLink}
+        viewerId={profile && !profile.isGuest ? profile.id : undefined}
       />
     )
   }
@@ -147,9 +164,10 @@ export function CustomerExperience({
       <section className="home-hero">
         <p className="eyebrow">Riverside alterations, made simple</p>
         <h1>
-          <span className="hero-line">Bought something you love,</span>{' '}
-          but it doesn’t quite fit?
+          <span className="hero-line">Bought something you love,</span>
+          <span className="hero-line">but it doesn’t quite fit?</span>
         </h1>
+
         <p>Flat prices upfront, convenient pickup and return, and clear order tracking from start to finish.</p>
         <div className="home-actions">
           <button className="button button-primary" onClick={startOrder}>
@@ -211,9 +229,16 @@ export function CustomerExperience({
       </section>
 
       <section className="recent-orders">
-        <div>
-          <p className="eyebrow">For your convenience</p>
-          <h2>{profile ? 'Recent Orders' : 'Keep up with your order'}</h2>
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">For your convenience</p>
+            <h2>{profile ? 'Recent Orders' : 'Keep up with your order'}</h2>
+          </div>
+          {profile && (
+            <button className="text-button" type="button" onClick={() => setView('history')}>
+              View All
+            </button>
+          )}
         </div>
         {profile ? (
           ordersLoading ? (

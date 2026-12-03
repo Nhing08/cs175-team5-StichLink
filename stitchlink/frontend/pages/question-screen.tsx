@@ -520,30 +520,30 @@ export function QuestionScreen({
               <h2 style={{ margin: 0, fontSize: '22px', color: '#331f0f', fontWeight: 500 }}>Garment photos</h2>
             </div>
             <p style={{ color: '#735d4f', fontSize: '14px', margin: '0 0 20px' }}>
-              Upload clear front, back, and close-up photos of the garment.
+              Upload clear front, back, and close-up photos of the garment. JPG, PNG, or WebP up to 8 MB each; photos are compressed on your device before they are saved.
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
               <PhotoUpload
                 label="Front of garment"
                 description="Show the full front."
-                file={photos.front}
-                onFileChange={front => setPhotos(curr => ({ ...curr, front }))}
+                photo={photos.front}
+                onPhotoChange={front => setPhotos(curr => ({ ...curr, front }))}
                 required
               />
               <PhotoUpload
                 label="Back of garment"
                 description="Show the full back."
-                file={photos.back}
-                onFileChange={back => setPhotos(curr => ({ ...curr, back }))}
+                photo={photos.back}
+                onPhotoChange={back => setPhotos(curr => ({ ...curr, back }))}
                 required
               />
 
               <PhotoUpload
                 label="Close-up of spot"
                 description="Close-up of the area to hem, repoair, or alter."
-                file={photos.detail}
-                onFileChange={detail => setPhotos(curr => ({ ...curr, detail }))}
+                photo={photos.detail}
+                onPhotoChange={detail => setPhotos(curr => ({ ...curr, detail }))}
                 required
               />
             </div>

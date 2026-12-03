@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { listOrders } from '../../database/repositories/orders'
+import { sortNewestFirst } from '../order-filters'
 import type { Order, UserProfile } from '../types'
 import { OrderInfoPage } from './order-info'
 
@@ -11,17 +12,24 @@ type OrderHistoryPageProps = {
   onSignIn: () => void
 }
 
+function isCompleted(order: Order) {
+  return String(order.status).toLowerCase() === 'completed'
+}
+
 export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const {
-    data: orders = [],
+    data: fetchedOrders = [],
     isLoading,
     error,
   } = useSWR(
     profile ? `order-history-${profile.id}` : null,
     () => listOrders(profile!.id, 'customer')
   )
+  const orders = sortNewestFirst(fetchedOrders)
+
+  const selectedOrder = orders.find(order => order.id === selectedId) ?? null
 
   if (!profile) {
     return (
@@ -30,9 +38,7 @@ export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
           <p className="eyebrow">Your account</p>
           <h1>Order history</h1>
           <p>Continue as a guest or sign in to view saved orders and track their status.</p>
-          <button
-            className="button button-primary"
-            onClick={onSignIn}>
+          <button className="button button-primary" onClick={onSignIn}>
             Sign in or continue as guest
           </button>
         </section>
@@ -44,10 +50,11 @@ export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
     return (
       <OrderInfoPage
         order={selectedOrder}
-        onBack={() => setSelectedOrder(null)}
+        onBack={() => setSelectedId(null)}
       />
     )
   }
+
   return (
     <main className="flow-page">
       <section className="flow-card">
@@ -67,25 +74,27 @@ export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
             We couldn&apos;t load your orders. Please refresh and try again.
           </p>
         ) : orders.length ? (
-          orders.map(order => (
-            <button
-              className="history-order"
-              type="button"
-              key={order.id}
-              onClick={() => setSelectedOrder(order)}
-              aria-label={`View order ${order.id}`}
-            >
-              <span>
-                <strong>{order.id}</strong>
-                <small>{order.service} · {order.status}</small>
-              </span>
+          orders.map(order => {
+            const completed = isCompleted(order)
+            return (
+              <button
+                className="history-order"
+                type="button"
+                key={order.id}
+                onClick={() => setSelectedId(order.id)}
+                aria-label={`View order ${order.id}, ${completed ? 'completed' : 'in progress'}, $${order.price.toFixed(2)}`}
+              >
+                <span>
+                  <strong>{order.id}</strong>
+                  <small>{completed ? 'Completed' : 'In progress'}</small>
+                </span>
 
-              <span>
-                <strong>${order.price.toFixed(2)}</strong>
-                <small>{order.paymentStatus ?? 'Unpaid'}</small>
-              </span>
-            </button>
-          ))
+                <span>
+                  <strong>${order.price.toFixed(2)}</strong>
+                </span>
+              </button>
+            )
+          })
         ) : (
           <p>
             No orders are connected to this account yet. Your future orders will appear here.
