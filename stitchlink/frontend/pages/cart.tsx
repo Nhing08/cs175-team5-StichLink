@@ -3,7 +3,7 @@
 import { ArrowLeft } from 'lucide-react'
 import type { CustomerCartItem } from './customer-types'
 
-export const TEMPORARY_PICKUP_FEE = 5
+export const TEMPORARY_PICKUP_FEE = 10
 
 type CartPageProps = {
   cart: CustomerCartItem[]
@@ -28,88 +28,147 @@ export function CartPage({
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
   const pickupFee = cart.length > 1 ? 0 : cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
   const total = subtotal + pickupFee
-  return (
-    <main className="flow-page">
-      <section className="flow-card">
-        <button className="back-button" type="button" onClick={onBack}>
-          <ArrowLeft aria-hidden="true" size={16} />
+
+    const cardStyle: React.CSSProperties = {
+    padding: '32px 28px',
+    marginBottom: '24px',
+    background: '#fffdfb',
+    borderRadius: '28px',
+    border: '1px solid rgba(186, 154, 136, 0.28)',
+    boxShadow: '0 4px 20px rgba(51, 31, 15, 0.04)',
+  }
+
+return (
+    <main
+      style={{
+        width: '100%',
+        minHeight: '100vh',
+        background: 'var(--paper, #f5eae6)',
+        paddingTop: '110px',
+        paddingBottom: '80px',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div style={{ maxWidth: '780px', margin: '0 auto', padding: '0 20px' }}>
+        <button
+          className="back-button"
+          type="button"
+          onClick={onBack}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            marginBottom: '20px',
+            background: 'none',
+            border: 'none',
+            color: '#331f0f',
+            cursor: 'pointer',
+            fontSize: '16px',
+            padding: 0,
+          }}
+        >
+          <ArrowLeft aria-hidden="true" size={18} />
           <span>Back to fixes</span>
         </button>
 
-        <h1>Your Cart</h1>
+        <section className="flow-card" style={cardStyle}>
+          <h1 style={{ fontSize: '30px', color: '#331f0f', margin: '0 0 24px', fontWeight: 500 }}>
+            Your Cart
+          </h1>
 
-        {cart.length === 0 ? (
-          <p>Your cart is empty. Choose a fix to get started.</p>
-        ) : (
-          <>
-            {cart.map((item, index) => (
-              <article
-                className="cart-item"
-                key={`${item.service.id}-${index}`}
-              >
-                <div>
-                  <h2>{item.service.name}</h2>
-                  <p>
-                    {item.garment}
-                    {item.material ? ` · ${item.material}` : ''}
-                  </p>
-                  <small>
-                    {Object.values(item.answers).filter(Boolean).join(' · ')}
-                  </small>
-                </div>
-
-                <div>
-                  <strong>${getItemTotal(item).toFixed(2)}</strong>
-                  <div className="cart-item-actions">
-                    <button
-                      className="table-action"
-                      type="button"
-                      onClick={() => onEdit(index)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="table-action"
-                      type="button"
-                      onClick={() => onRemove(index)}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-
-            <p>
-              {cart.length > 1
-                ? 'Pickup fee waived for two or more items.'
-                : 'Temporary Riverside pickup and return fee: $5. Confirm the fee before launch.'}
+          {cart.length === 0 ? (
+            <p style={{ color: '#634d3f', fontSize: '16px' }}>
+              Your cart is empty. Choose a fix to get started.
             </p>
+          ) : (
+            <>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '24px' }}>
+                {cart.map((item, index) => (
+                  <article
+                    className="cart-item"
+                    key={`${item.service.id}-${index}`}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      paddingBottom: '16px',
+                    }}
+                  >
+                    <div>
+                      <h2 style={{ fontSize: '18px', color: '#331f0f', margin: '0 0 4px', fontWeight: 600 }}>
+                        {item.service.name}
+                      </h2>
+                      <p style={{ margin: '0 0 4px', color: '#634d3f', fontSize: '14px' }}>
+                        {item.garment}
+                        {item.material ? ` · ${item.material}` : ''}
+                      </p>
+                      <small style={{ color: '#8c7668', fontSize: '13px' }}>
+                        {Object.values(item.answers).filter(Boolean).join(' · ')}
+                      </small>
+                    </div>
 
-            <div className="cart-total">
-              <span>Subtotal</span>
-              <strong>${subtotal.toFixed(2)}</strong>
-            </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <strong style={{ fontSize: '16px', color: '#331f0f' }}>
+                        ${getItemTotal(item).toFixed(2)}
+                      </strong>
+                      <div className="cart-item-actions" style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+                        <button
+                          className="table-action"
+                          type="button"
+                          onClick={() => onEdit(index)}
+                          style={{ background: 'none', border: 'none', color: '#331f0f', cursor: 'pointer', fontSize: '13px', textDecoration: 'underline' }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="table-action"
+                          type="button"
+                          onClick={() => onRemove(index)}
+                          style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: '13px', textDecoration: 'underline' }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
 
-            <div className="cart-total">
-              <span>Pickup and return</span>
-              <strong>${pickupFee.toFixed(2)}</strong>
-            </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid rgba(186, 154, 136, 0.3)', paddingTop: '16px', marginBottom: '24px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#634d3f', fontSize: '15px' }}>
+                  <span>Subtotal</span>
+                  <strong>${subtotal.toFixed(2)}</strong>
+                </div>
 
-            <div className="cart-total">
-              <span>Total</span>
-              <strong>${total.toFixed(2)}</strong>
-            </div>
-            <button
-              className="button button-primary"
-              type="button"
-              onClick={onCheckout}
-            >
-              Continue to checkout
-            </button>
-          </>
-        )}
-      </section>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#634d3f', fontSize: '15px' }}>
+                  <span>Pickup & delivery</span>
+                  <strong>${pickupFee.toFixed(2)}</strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#331f0f', fontSize: '18px', fontWeight: 600, borderTop: '1px solid rgba(186, 154, 136, 0.2)', paddingTop: '10px' }}>
+                  <span>Total</span>
+                  <strong>${total.toFixed(2)}</strong>
+                </div>
+              </div>
+
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={onCheckout}
+                style={{
+                  width: '100%',
+                  padding: '16px 24px',
+                  fontSize: '17px',
+                  borderRadius: '999px',
+                  cursor: 'pointer',
+                }}
+              >
+                Continue to checkout
+              </button>
+            </>
+          )}
+        </section>
+      </div>
     </main>
   )
 }

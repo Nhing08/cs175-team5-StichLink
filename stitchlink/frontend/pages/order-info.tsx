@@ -1,7 +1,7 @@
 'use client'
 
 import { ORDER_STATUSES, type Order, type Status } from '../types'
-import { PrivateOrderPhoto } from '../components/private-order-photo'
+import { OrderPhotoGallery } from '../components/order-photos'
 import { STATUS_STEPS, statusIndex } from '../../backend/status'
 
 type OrderInfoPageProps = {
@@ -122,27 +122,6 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
                     )
                   )}
 
-                  {item.photos?.frontPath && (
-                    <PrivateOrderPhoto
-                      path={item.photos.frontPath}
-                      alt={`${item.garment} front view`}
-                    />
-                  )}
-
-                  {item.photos?.backPath && (
-                    <PrivateOrderPhoto
-                      path={item.photos.backPath}
-                      alt={`${item.garment} back view`}
-                    />
-                  )}
-
-                  {item.photos?.detailPath && (
-                    <PrivateOrderPhoto
-                      path={item.photos.detailPath}
-                      alt={`${item.garment} repair location close-up`}
-                    />
-                  )}
-
                   {item.photoUrl && !item.photos && (
                     <img
                       className="order-item-photo"
@@ -177,6 +156,8 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
             </div>
           ) : null
         })()}
+        <OrderPhotoGallery orderId={order.id} items={order.items} />
+
         <div className="order-info-payment">
           <span>Total cost</span>
           <strong>{money(order.price)}</strong>

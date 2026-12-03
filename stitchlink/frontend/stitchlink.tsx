@@ -24,7 +24,8 @@ import { firebaseAuth, firebaseConfigured } from '../database/firebase/client'
 import type { UserProfile } from './types'
 import type { CustomerCartItem } from './pages/customer-types'
 
-type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
+type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track' | 'questions'
+
 export default function StitchLinkApp() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null)
@@ -131,7 +132,7 @@ export default function StitchLinkApp() {
   const showAuthPage = Boolean(pendingVerificationEmail) || showAuth
 
   const customerExternalView =
-    view === 'home' || view === 'cart' || view === 'track'
+    view === 'home' || view === 'cart' || view === 'track' || view === 'questions'
       ? view
       : view === 'orders'
         ? 'history'
@@ -160,7 +161,7 @@ export default function StitchLinkApp() {
         ) : (
           <Workspace
             view={
-              view === 'home' || view === 'cart' || view === 'track'
+              view === 'home' || view === 'cart' || view === 'track' || view === 'questions'
                 ? 'dashboard'
                 : view
             }

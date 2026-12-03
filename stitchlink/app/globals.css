@@ -3151,25 +3151,40 @@ body:has(.flow-page, .customer-home)
   border-color: #d9c7e9;
 }
 
+.status-out-for-delivery {
+  color: #644386;
+  background: #d8c2ec;
+  border-color: #bb9bd9;
+}
+
 .status-completed {
   color: #205b3c;
   background: #e2f2e7;
   border-color: #bfdfc9;
 }
 
-.status-pickup-scheduled,
-.status-picked-up,
-.status-out-for-delivery {
-  color: #275269;
-  background: #e3f1f4;
-  border-color: #c3dfe5;
+.status-pickup-scheduled {
+  color: #7a3a0b;
+  background: #fde8d4;
+  border-color: #f3cba5;
 }
 
-.status-action-needed,
-.status-cancelled {
+.status-picked-up {
+  color: #5c2a05;
+  background: #f7c99a;
+  border-color: #e6a96b;
+}
+
+.status-action-needed {
   color: #822e2e;
   background: #f9e6e3;
   border-color: #ebc5bf;
+}
+
+status-cancelled {
+  color: #45413d;
+  background: #e6e3e0;
+  border-color: #cbc6c1;
 }
 
 .order-detail-pane {
@@ -4134,6 +4149,91 @@ body:has(.flow-page, .customer-home)
   font: 13px 'Instrument Sans', Arial, sans-serif;
 }
 
+.photo-upload-result {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.photo-upload-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.photo-upload-actions button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #73665e;
+  font: 600 13px 'Instrument Sans', Arial, sans-serif;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.photo-upload-actions button:hover {
+  color: #331f0f;
+}
+
+.order-photo {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.order-photo figcaption {
+  color: #73665e;
+  font: 12px 'Instrument Sans', Arial, sans-serif;
+}
+
+.order-photo-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.order-photo-button .order-item-photo {
+  margin-top: 0;
+  max-width: 100%;
+}
+
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(30, 20, 12, .82);
+}
+
+.photo-lightbox img {
+  max-width: min(92vw, 960px);
+  max-height: 80vh;
+  border-radius: 8px;
+  background: #fffdfb;
+}
+
+.photo-lightbox p {
+  margin: 0;
+  color: #fffdfb;
+  font: 14px 'Instrument Sans', Arial, sans-serif;
+}
+
+.photo-lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  border: 0;
+  background: none;
+  color: #fffdfb;
+  font-size: 34px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 @media (max-width: 760px) {
   .site-header {
     min-height: 94px;
@@ -4373,6 +4473,14 @@ body:has(.flow-page, .customer-home)
   }
 }
 
+.order-card-section {
+  background: #fffdfb;
+  border-radius: 28px;
+  border: 1px solid rgba(186, 154, 136, 0.28);
+  padding: clamp(24px, 4vw, 42px);
+  box-shadow: 0 4px 20px rgba(51, 31, 15, 0.04);
+}
+
 nextjs-portal {
   display: none !important;
 }
@@ -4537,4 +4645,101 @@ nextjs-portal {
   .workspace-card .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+}
+
+.workspace-card .dashboard-section-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.workspace-card .dashboard-section-heading .text-button {
+  margin: 0 0 0 auto;
+  flex-shrink: 0;
+}
+
+.orders-toolbar {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--brown);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--brown);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.filter-chip[aria-pressed='true'] {
+  background: var(--brown);
+  color: var(--white);
+}
+
+.filter-chip:focus-visible,
+.order-search input:focus-visible {
+  outline: 2px solid var(--brown);
+  outline-offset: 2px;
+}
+
+.order-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.order-search label {
+  color: var(--brown);
+  font-size: 15px;
+}
+
+.order-search input {
+  flex: 1 1 14rem;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--brown);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--brown);
+  font: inherit;
+  font-size: 15px;
+}
+
+.workspace-card .back-to-dashboard {
+  display: flex;
+  margin-bottom: 18px;
+}
+
+.order-status-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.order-status-select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--brown);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--brown);
+  font: inherit;
+  font-size: 15px;
+}
+
+.recent-orders .section-heading .text-button {
+  margin: 0;
+  flex-shrink: 0;
 }

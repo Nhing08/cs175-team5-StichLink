@@ -1,7 +1,7 @@
-import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore'
-import { ref, uploadBytes, deleteObject } from 'firebase/storage'
-import { firebaseStorage, firestore, firebaseConfigured } from '../firebase/client'
-import type { Order, OrderItem, Service, Status } from '../../frontend/types'
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore'
+import { firestore, firebaseConfigured } from '../firebase/client'
+import { OrderPhotoError, assertOrderFitsFirestore, validateOrderPhotos } from '../../frontend/photo-compression'
+import type { Order, OrderItem, OrderPhotos, Service, Status } from '../../frontend/types'
 
 function requireDb() {
     if (!firebaseConfigured || !firestore) {
@@ -10,19 +10,21 @@ function requireDb() {
     return firestore
 }
 
-function requireStorage() {
-    if (!firebaseConfigured || !firebaseStorage) {
-        throw new Error('Firebase Storage is not configured. Garment photos cannot be saved yet.')
-    }
-    return firebaseStorage
-}
-
 export async function listOrders(userId: string, role: 'shop' | 'customer') {
     const db = requireDb()
     const source = role === 'shop'
         ? collectionGroup(db, 'orders')
         : collection(db, 'users', userId, 'orders')
     const snapshot = await getDocs(source)
+    return snapshot.docs.map(item => ({ id: item.id, ...item.data() } as Order))
+}
+
+// Newest orders first, read straight from Firestore so only `count` documents are fetched.
+export async function listRecentOrders(userId: string, count = 5) {
+    const db = requireDb()
+    const snapshot = await getDocs(
+        query(collection(db, 'users', userId, 'orders'), orderBy('createdAt', 'desc'), limit(count)),
+    )
     return snapshot.docs.map(item => ({ id: item.id, ...item.data() } as Order))
 }
 
@@ -55,11 +57,9 @@ export async function createCustomerOrder(
     userId: string,
     orderId: string,
     order: Omit<Order, 'id' | 'ownerId' | 'customerId'>,
-    photoFiles: Array<{ front?: File; back?: File; detail?: File }>,
+    itemPhotos: Array<OrderPhotos | undefined>,
 ) {
     const db = requireDb()
-    const storage = requireStorage()
-    const uploadedPaths: string[] = []
     const orderRef = doc(db, 'users', userId, 'orders', orderId)
     const existingOrder = await getDoc(orderRef)
     if (existingOrder.exists()) {
@@ -79,8 +79,28 @@ export async function createCustomerOrder(
         return savedOrder
     }
 
+    // Photos are compressed in the browser and stored inside the order document itself.
+    // They are never copied to publicTracking, which only allows a fixed set of fields.
+    validateOrderPhotos(itemPhotos)
+    const items: OrderItem[] = (order.items ?? []).map((item, index) => {
+        // Removed photos are left as undefined in the cart; Firestore rejects undefined values.
+        const photos = Object.fromEntries(
+            Object.entries(itemPhotos[index] ?? {}).filter(([, photo]) => photo),
+        ) as OrderPhotos
+        return Object.keys(photos).length ? { ...item, photos } : item
+    })
+
+    const contact = order.contact
+    const savedOrder = {
+        ...order,
+        id: orderId,
+        ownerId: userId,
+        customerId: userId,
+        items,
+    }
+    assertOrderFitsFirestore(savedOrder)
+
     try {
-        const contact = order.contact
         if (contact) {
             await setDoc(doc(db, 'users', userId), {
                 id: userId,
@@ -91,38 +111,31 @@ export async function createCustomerOrder(
             }, { merge: true })
         }
 
-        const items: OrderItem[] = await Promise.all((order.items ?? []).map(async (item, index) => {
-            const photos = { ...item.photos }
-            const files = photoFiles[index]
-            for (const side of ['front', 'back', 'detail'] as const) {
-                const file = files?.[side]
-                if (!file) continue
-                const path = `users/${userId}/orders/${orderId}/photos/${index}-${side}-${crypto.randomUUID()}`
-                await uploadBytes(ref(storage, path), file, { contentType: file.type })
-                uploadedPaths.push(path)
-                photos[`${side}Path`] = path
-            }
-            return { ...item, photos }
-        }))
-
         const batch = writeBatch(db)
         batch.set(orderRef, {
-            ...order,
-            id: orderId,
-            ownerId: userId,
-            customerId: userId,
-            items,
+            ...savedOrder,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
         })
         batch.set(doc(db, 'publicTracking', orderId), toPublicTrackingOrder(order, orderId))
         await batch.commit()
 
-        return { ...order, id: orderId, ownerId: userId, customerId: userId, items } as Order
+        return savedOrder as Order
     } catch (error) {
-        await Promise.all(uploadedPaths.map(path => deleteObject(ref(storage, path)).catch(() => undefined)))
-        throw error
+        throw friendlySaveError(error)
     }
+}
+
+function friendlySaveError(error: unknown) {
+    const code = (error as { code?: string })?.code
+    const message = String((error as { message?: string })?.message ?? '')
+    if (code === 'resource-exhausted') {
+        return new OrderPhotoError('StitchLink has reached its free Firebase usage limit for now. Please try again later.')
+    }
+    if (code === 'invalid-argument' && /size|large|exceed/i.test(message)) {
+        return new OrderPhotoError('This order is too large to save. Remove a photo and try again.')
+    }
+    return error
 }
 
 export async function updateOrderStatus(ownerId: string, orderId: string, status: Status, price?: number, pickup?: string) {
