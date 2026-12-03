@@ -4473,6 +4473,14 @@ status-cancelled {
   }
 }
 
+.order-card-section {
+  background: #fffdfb;
+  border-radius: 28px;
+  border: 1px solid rgba(186, 154, 136, 0.28);
+  padding: clamp(24px, 4vw, 42px);
+  box-shadow: 0 4px 20px rgba(51, 31, 15, 0.04);
+}
+
 nextjs-portal {
   display: none !important;
 }
