@@ -25,6 +25,7 @@ type View =
   | 'home'
   | 'cart'
   | 'track'
+  | 'questions' 
 
 export default function StitchLinkApp() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
@@ -100,7 +101,7 @@ export default function StitchLinkApp() {
   const canEditProfile = signedIn && !profile?.isGuest
 
   const customerExternalView =
-    view === 'home' || view === 'cart' || view === 'track'
+    view === 'home' || view === 'cart' || view === 'track' || view === 'questions'
       ? view
       : view === 'orders'
         ? 'history'
@@ -129,7 +130,7 @@ export default function StitchLinkApp() {
         ) : (
           <Workspace
             view={
-              view === 'home' || view === 'cart' || view === 'track'
+              view === 'home' || view === 'cart' || view === 'track' || view === 'questions'
                 ? 'dashboard'
                 : view
             }

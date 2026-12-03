@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 
-type View = 'dashboard' | 'orders' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
+type View = 'dashboard' | 'orders' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track' | 'questions'
 
 type HeaderProps = {
   signedIn: boolean
@@ -58,6 +59,15 @@ export function BrandHeader({
           <span aria-hidden="true">StitchLink</span>
         </button>
         <div className="header-actions">
+          
+          <button
+            className="header-icon-button"
+            onClick={() => navigate('questions')}
+          >
+            Start an order
+          </button>
+
+
           <button className="header-icon-button header-cart-button"
             aria-label={role === 'staff'
               ? 'Create a new order'
