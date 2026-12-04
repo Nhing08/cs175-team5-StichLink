@@ -101,6 +101,8 @@ export type Order = {
   email?: string
   phone?: string
   contact?: OrderContact
+  pickupAddress?: Address
+  returnAddress?: Address
   garment: string
   service: string
   price: number

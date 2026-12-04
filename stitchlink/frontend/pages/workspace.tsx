@@ -1,5 +1,6 @@
 'use client'
 
+import { describePayment } from '../checkout/payment'
 import { FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
 import useSWR from 'swr'
 import { listOrders, updateOrderStatus } from '../../database/repositories/orders'
@@ -55,6 +56,10 @@ function StatusBadge({ status }: { status: Status }) {
       {status}
     </span>
   )
+}
+
+function formatAddress(address: { street: string; city: string; postcode: string }) {
+  return [address.street, address.city, address.postcode].filter(Boolean).join(', ')
 }
 
 function Dashboard({
@@ -420,6 +425,26 @@ function OrderDetails({
             Pickup {order.pickup}
           </p>
 
+          {(order.pickupAddress || order.returnAddress) && (
+            <p>
+              {order.pickupAddress && (
+                <>
+                  <strong>Pickup address</strong>
+                  <br />
+                  {formatAddress(order.pickupAddress)}
+                </>
+              )}
+              {order.returnAddress && (
+                <>
+                  <br />
+                  <strong>Return address</strong>
+                  <br />
+                  {formatAddress(order.returnAddress)}
+                </>
+              )}
+            </p>
+          )}
+
           {order.notes && (
             <p className="order-notes">
               <strong>Notes</strong>
@@ -442,6 +467,14 @@ function OrderDetails({
           <p className="order-total">
             <span>Total</span>
             <strong>${(order.price * 1.07).toFixed(2)}</strong>
+          </p>
+          <p>
+            <span>Payment method</span>
+            <strong>{describePayment(order).method}</strong>
+          </p>
+          <p>
+            <span>Payment status</span>
+            <strong>{describePayment(order).status}</strong>
           </p>
           <div className="status-actions">
             <p className="status-control-label">Update order status</p>

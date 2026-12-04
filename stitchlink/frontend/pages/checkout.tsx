@@ -1,16 +1,33 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useRef, useState, type FormEvent } from 'react'
 import { notifyOrderByEmail } from '../order-notifications'
 import { ensureCustomerIdentity } from '../../backend/auth/firebase-auth'
 import { firebaseConfigured } from '../../database/firebase/client'
 import { createCustomerOrder } from '../../database/repositories/orders'
-import { StripePayment } from '../components/stripe-payment'
 import { OrderPhotoGallery } from '../components/order-photos'
 import type { Order, OrderItem, UserProfile } from '../types'
 import type { CustomerCartItem } from './customer-types'
 import { TEMPORARY_PICKUP_FEE } from './cart'
 import { localDateString } from '../checkout/local-date'
+import { CARD_PAYMENTS_AVAILABLE } from '../checkout/payment'
+import {
+  cleanAddress,
+  validateCheckoutForm,
+  type CheckoutErrors,
+} from '../checkout/validation'
+
+const StripePayment = lazy(() =>
+  import('../components/stripe-payment').then(module => ({ default: module.StripePayment }))
+)
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  return message ? (
+    <small className="field-error" id={id} role="alert">
+      {message}
+    </small>
+  ) : null
+}
 
 type CheckoutPageProps = {
   cart: CustomerCartItem[]
@@ -35,6 +52,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   const [savedPaymentMethod, setSavedPaymentMethod] = useState<'card' | 'pay-at-pickup'>('card')
   const [notificationError, setNotificationError] = useState('')
   const [confirmedItems, setConfirmedItems] = useState<OrderItem[]>([])
+  const [errors, setErrors] = useState<CheckoutErrors>({})
+  const [sameReturnAddress, setSameReturnAddress] = useState(true)
   const attemptId = useRef<string | null>(null)
   const submissionLock = useRef(false)
 
@@ -47,12 +66,59 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   const defaultFirstName = nameParts[0] ?? ''
   const defaultLastName = nameParts.slice(1).join(' ')
 
+  function clearFieldError(name: string) {
+    setErrors(current => {
+      const next = { ...current }
+      delete next[name as keyof CheckoutErrors]
+      if (name === 'email' || name === 'phone') delete next.contact
+      return next
+    })
+  }
+
   async function beginPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!firebaseConfigured || submissionLock.current || cart.length === 0) return
 
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const text = (name: string) => String(form.get(name) ?? '')
+    const pickupAddress = cleanAddress({
+      street: text('pickupStreet'),
+      city: text('pickupCity'),
+      postcode: text('pickupPostcode'),
+    })
+    const useSameAddress = form.get('sameReturnAddress') === 'on'
+    const returnAddress = useSameAddress
+      ? pickupAddress
+      : cleanAddress({
+          street: text('returnStreet'),
+          city: text('returnCity'),
+          postcode: text('returnPostcode'),
+        })
+
+    const found = validateCheckoutForm(
+      {
+        firstName: text('firstName'),
+        lastName: text('lastName'),
+        email: text('email'),
+        phone: text('phone'),
+        pickupDate: text('pickupDate'),
+        pickupAddress,
+        sameReturnAddress: useSameAddress,
+        returnAddress,
+      },
+      today
+    )
+    setErrors(found)
+    if (Object.keys(found).length) {
+      setError('')
+      window.setTimeout(() => {
+        formElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      }, 0)
+      return
+    }
+
     submissionLock.current = true
-    const form = new FormData(event.currentTarget)
     setBusy(true)
     setError('')
     setNotificationError('')
@@ -61,24 +127,24 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
 
     try {
       const contact = {
-        firstName: String(form.get('firstName') ?? '').trim(),
-        lastName: String(form.get('lastName') ?? '').trim(),
-        email: String(form.get('email') ?? '').trim(),
-        phone: String(form.get('phone') ?? '').trim(),
-        pickupDate: String(form.get('pickupDate') ?? ''),
+        firstName: text('firstName').trim(),
+        lastName: text('lastName').trim(),
+        email: text('email').trim(),
+        phone: text('phone').trim(),
+        pickupDate: text('pickupDate'),
       }
 
       setPickupDate(contact.pickupDate)
 
       const paymentMethod =
         form.get('paymentMethod') === 'pay-at-pickup' ? 'pay-at-pickup' : 'card'
+      if (paymentMethod === 'card' && !CARD_PAYMENTS_AVAILABLE) {
+        throw new Error('Card payments are not available yet. Please choose pay at pickup.')
+      }
       const identity = await ensureCustomerIdentity()
       const stableAttemptId = attemptId.current ?? crypto.randomUUID()
       attemptId.current = stableAttemptId
       const orderId = `SL-${stableAttemptId.replaceAll('-', '').toUpperCase()}`
-      if (paymentMethod === 'card') {
-        throw new Error('Card payments are not available yet. Please choose pay at pickup.')
-      }
 
       const session = {
         totalCents: Math.round(total * 100),
@@ -107,6 +173,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
         email: contact.email,
         phone: contact.phone,
         contact,
+        pickupAddress,
+        returnAddress,
         garment:
           orderItems.length === 1
             ? orderItems[0].garment
@@ -128,7 +196,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
         identity.id,
         orderId,
         order,
-        cart.map(item => item.photos)
+        cart.map(item => item.photos),
+        { saveProfile: !identity.isGuest }
       )
 
       persistedOrderId = orderId
@@ -237,7 +306,14 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
 
         {!clientSecret ? (
           <>
-            <form onSubmit={beginPayment}>
+            <form
+              onSubmit={beginPayment}
+              onInput={event => {
+                const name = (event.target as HTMLInputElement).name
+                if (name) clearFieldError(name)
+              }}
+              noValidate
+            >
               <div className="form-grid-two">
                 <label>
                   First name
@@ -245,8 +321,10 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                     name="firstName"
                     defaultValue={defaultFirstName}
                     autoComplete="given-name"
-                    required
+                    aria-invalid={Boolean(errors.firstName)}
+                    aria-describedby={errors.firstName ? 'err-firstName' : undefined}
                   />
+                  <FieldError id="err-firstName" message={errors.firstName} />
                 </label>
 
                 <label>
@@ -255,10 +333,19 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                     name="lastName"
                     defaultValue={defaultLastName}
                     autoComplete="family-name"
-                    required
+                    aria-invalid={Boolean(errors.lastName)}
+                    aria-describedby={errors.lastName ? 'err-lastName' : undefined}
                   />
+                  <FieldError id="err-lastName" message={errors.lastName} />
                 </label>
               </div>
+
+              <p className="checkout-location-note">
+                Enter an email address, a phone number, or both. At least one is required.
+              </p>
+              {errors.contact && (
+                <p className="form-error" role="alert">{errors.contact}</p>
+              )}
 
               <label>
                 Phone number
@@ -267,8 +354,10 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                   type="tel"
                   defaultValue={profile?.phone ?? ''}
                   autoComplete="tel"
-                  required
+                  aria-invalid={Boolean(errors.phone || errors.contact)}
+                  aria-describedby={errors.phone ? 'err-phone' : undefined}
                 />
+                <FieldError id="err-phone" message={errors.phone} />
               </label>
 
               <label>
@@ -278,8 +367,10 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                   type="email"
                   defaultValue={profile?.email ?? ''}
                   autoComplete="email"
-                  required
+                  aria-invalid={Boolean(errors.email || errors.contact)}
+                  aria-describedby={errors.email ? 'err-email' : undefined}
                 />
+                <FieldError id="err-email" message={errors.email} />
               </label>
 
               <label>
@@ -290,9 +381,99 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                   min={today}
                   value={pickupDate}
                   onChange={event => setPickupDate(event.target.value)}
-                  required
+                  aria-invalid={Boolean(errors.pickupDate)}
+                  aria-describedby={errors.pickupDate ? 'err-pickupDate' : undefined}
                 />
+                <FieldError id="err-pickupDate" message={errors.pickupDate} />
               </label>
+
+              <fieldset className="address-fieldset">
+                <legend>Pickup address</legend>
+                <label>
+                  Street address
+                  <input
+                    name="pickupStreet"
+                    defaultValue={profile?.address?.street ?? ''}
+                    autoComplete="street-address"
+                    aria-invalid={Boolean(errors.pickupStreet)}
+                    aria-describedby={errors.pickupStreet ? 'err-pickupStreet' : undefined}
+                  />
+                  <FieldError id="err-pickupStreet" message={errors.pickupStreet} />
+                </label>
+                <div className="form-grid-two">
+                  <label>
+                    City
+                    <input
+                      name="pickupCity"
+                      defaultValue={profile?.address?.city || 'Riverside'}
+                      autoComplete="address-level2"
+                      aria-invalid={Boolean(errors.pickupCity)}
+                      aria-describedby={errors.pickupCity ? 'err-pickupCity' : undefined}
+                    />
+                    <FieldError id="err-pickupCity" message={errors.pickupCity} />
+                  </label>
+                  <label>
+                    ZIP code
+                    <input
+                      name="pickupPostcode"
+                      defaultValue={profile?.address?.postcode ?? ''}
+                      autoComplete="postal-code"
+                      inputMode="numeric"
+                      aria-invalid={Boolean(errors.pickupPostcode)}
+                      aria-describedby={errors.pickupPostcode ? 'err-pickupPostcode' : undefined}
+                    />
+                    <FieldError id="err-pickupPostcode" message={errors.pickupPostcode} />
+                  </label>
+                </div>
+              </fieldset>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  name="sameReturnAddress"
+                  checked={sameReturnAddress}
+                  onChange={event => setSameReturnAddress(event.target.checked)}
+                />
+                Return to the same address
+              </label>
+
+              <fieldset className="address-fieldset" hidden={sameReturnAddress}>
+                <legend>Return address</legend>
+                <label>
+                  Street address
+                  <input
+                    name="returnStreet"
+                    autoComplete="off"
+                    aria-invalid={Boolean(errors.returnStreet)}
+                    aria-describedby={errors.returnStreet ? 'err-returnStreet' : undefined}
+                  />
+                  <FieldError id="err-returnStreet" message={errors.returnStreet} />
+                </label>
+                <div className="form-grid-two">
+                  <label>
+                    City
+                    <input
+                      name="returnCity"
+                      defaultValue="Riverside"
+                      autoComplete="off"
+                      aria-invalid={Boolean(errors.returnCity)}
+                      aria-describedby={errors.returnCity ? 'err-returnCity' : undefined}
+                    />
+                    <FieldError id="err-returnCity" message={errors.returnCity} />
+                  </label>
+                  <label>
+                    ZIP code
+                    <input
+                      name="returnPostcode"
+                      autoComplete="off"
+                      inputMode="numeric"
+                      aria-invalid={Boolean(errors.returnPostcode)}
+                      aria-describedby={errors.returnPostcode ? 'err-returnPostcode' : undefined}
+                    />
+                    <FieldError id="err-returnPostcode" message={errors.returnPostcode} />
+                  </label>
+                </div>
+              </fieldset>
 
               <p className="checkout-location-note">
                 Pickup and return delivery are currently available in Riverside
@@ -302,7 +483,12 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
               <fieldset className="payment-options">
                 <legend>Payment method</legend>
                 <label>
-                  <input type="radio" name="paymentMethod" value="card" disabled />
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="card"
+                    disabled={!CARD_PAYMENTS_AVAILABLE}
+                  />
                   Pay by card with Stripe (coming soon)
                 </label>
                 <label>
@@ -384,10 +570,12 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
               </p>
             )}
 
-            <StripePayment
-              clientSecret={clientSecret}
-              onComplete={completePayment}
-            />
+            <Suspense fallback={<p role="status">Loading secure payment…</p>}>
+              <StripePayment
+                clientSecret={clientSecret}
+                onComplete={completePayment}
+              />
+            </Suspense>
           </>
         )}
       </section>

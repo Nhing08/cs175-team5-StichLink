@@ -488,7 +488,9 @@ a {
   }
 
   .header-cart-button {
-    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 
   .header-cart-button svg {
@@ -3828,6 +3830,7 @@ status-cancelled {
   margin-top: 32px;
   padding-top: 28px;
   border-top: 1px solid #e9dfda;
+  scroll-margin-top: 104px;
 }
 
 .profile-section h2 {
@@ -4082,8 +4085,9 @@ status-cancelled {
 
 .photo-upload-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  align-content: start;
   gap: 12px;
 }
 
@@ -4742,4 +4746,41 @@ nextjs-portal {
 .recent-orders .section-heading .text-button {
   margin: 0;
   flex-shrink: 0;
+}
+
+.field-error {
+  color: #9b4545;
+  font-size: 13px;
+}
+
+.flow-card input[aria-invalid='true'] {
+  border-color: #c26a6a;
+}
+
+.address-fieldset {
+  margin: 20px 0;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.address-fieldset[hidden] {
+  display: none;
+}
+
+.address-fieldset legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.flow-card .checkbox-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow-card .checkbox-row input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
 }
