@@ -59,7 +59,16 @@ export function BrandHeader({
           <img src="../stitchlink.png" alt="" />
           <span aria-hidden="true">StitchLink</span>
         </button>
+
         <div className="header-actions">
+
+          <button
+            className="header-icon-button"
+            onClick={() => navigate('questions')}
+          >
+            Start an order
+          </button>
+
           {role !== 'staff' && <button className="header-icon-button header-cart-button"
             aria-label={`Open cart, ${cartCount} orders`}
             onClick={openCart}
