@@ -32,6 +32,7 @@ const MATERIAL_OPTIONS = [
   'Silk', 
   'Wool', 
   'Polyester', 
+  'Spandex',
   'Other'
 ]
 
@@ -541,7 +542,7 @@ export function QuestionScreen({
 
               <PhotoUpload
                 label="Close-up of spot"
-                description="Close-up of the area to hem, repoair, or alter."
+                description="Close-up of the area to hem, repair, or alter."
                 photo={photos.detail}
                 onPhotoChange={detail => setPhotos(curr => ({ ...curr, detail }))}
                 required
