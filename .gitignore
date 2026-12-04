@@ -3,3 +3,6 @@ node_modules/
 .next/
 .env.local
 .env*.local
+stitchlink/pnpm-workspace.yaml
+stitchlink/pnpm-lock.yaml
+pnpm-lock.yaml

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { changePassword, updateUserProfile } from '../../backend/auth/firebase-auth'
 import { loadCustomerPreferences } from '../../database/repositories/customer-profile'
@@ -8,13 +8,20 @@ import type { UserProfile } from '../types'
 import { ClothingPreferencesForm } from './profile-clothing'
 import { NotificationPreferencesForm } from './profile-notifications'
 
+export type ProfileFocus = { section: 'notifications'; id: number }
+
+const focusTargets: Record<ProfileFocus['section'], string> = {
+  notifications: 'notification-preferences',
+}
+
 type ProfilePageProps = {
   profile: UserProfile
   onProfileUpdated: (profile: UserProfile) => void
   onViewOrders: () => void
+  focus?: ProfileFocus | null
 }
 
-export function ProfilePage({ profile, onProfileUpdated, onViewOrders }: ProfilePageProps) {
+export function ProfilePage({ profile, onProfileUpdated, onViewOrders, focus }: ProfilePageProps) {
   const isCustomer = profile.role === 'customer' && !profile.isGuest
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -28,6 +35,17 @@ export function ProfilePage({ profile, onProfileUpdated, onViewOrders }: Profile
     isCustomer ? `customer-preferences-${profile.id}` : null,
     () => loadCustomerPreferences(profile.id)
   )
+
+  useEffect(() => {
+    if (!focus || !isCustomer || preferencesLoading) return
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(focusTargets[focus.section])
+      if (!target) return
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focus, isCustomer, preferencesLoading])
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -78,7 +96,7 @@ export function ProfilePage({ profile, onProfileUpdated, onViewOrders }: Profile
           : preferences ? <ClothingPreferencesForm uid={profile.id} initial={preferences.clothing} onSaved={() => void reloadPreferences()} />
           : null}
       </section>
-      <section className="profile-section" aria-labelledby="notifications-title">
+      <section className="profile-section" id="notification-preferences" aria-labelledby="notifications-title">
         <h2 id="notifications-title">Notification preferences</h2>
         <p>Choose which order updates we email you about.</p>
         {preferencesLoading ? <p>Loading your saved preferences…</p>

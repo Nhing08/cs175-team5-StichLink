@@ -58,6 +58,7 @@ export async function createCustomerOrder(
     orderId: string,
     order: Omit<Order, 'id' | 'ownerId' | 'customerId'>,
     itemPhotos: Array<OrderPhotos | undefined>,
+    options: { saveProfile?: boolean } = {},
 ) {
     const db = requireDb()
     const orderRef = doc(db, 'users', userId, 'orders', orderId)
@@ -101,12 +102,12 @@ export async function createCustomerOrder(
     assertOrderFitsFirestore(savedOrder)
 
     try {
-        if (contact) {
+        if (contact && options.saveProfile !== false) {
             await setDoc(doc(db, 'users', userId), {
                 id: userId,
                 name: `${contact.firstName} ${contact.lastName}`.trim(),
-                email: contact.email ?? '',
-                phone: contact.phone ?? '',
+                ...(contact.email ? { email: contact.email } : {}),
+                ...(contact.phone ? { phone: contact.phone } : {}),
                 updatedAt: serverTimestamp(),
             }, { merge: true })
         }
@@ -129,6 +130,9 @@ export async function createCustomerOrder(
 function friendlySaveError(error: unknown) {
     const code = (error as { code?: string })?.code
     const message = String((error as { message?: string })?.message ?? '')
+    if (code === 'permission-denied') {
+        return new OrderPhotoError('We could not save your order because of a permissions problem. Please try again, or contact StitchLink if it keeps happening.')
+    }
     if (code === 'resource-exhausted') {
         return new OrderPhotoError('StitchLink has reached its free Firebase usage limit for now. Please try again later.')
     }

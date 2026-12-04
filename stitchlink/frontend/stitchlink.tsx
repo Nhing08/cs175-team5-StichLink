@@ -7,7 +7,7 @@ import { BrandFooter } from './components/brand-footer'
 import { Workspace } from './pages/workspace'
 import { AuthPage } from './pages/auth'
 import { CustomerExperience } from './pages/customer'
-import { ProfilePage } from './pages/profile'
+import { ProfilePage, type ProfileFocus } from './pages/profile'
 import {
   type AccountResult,
   checkEmailVerification,
@@ -34,6 +34,8 @@ export default function StitchLinkApp() {
   const [authReady, setAuthReady] = useState(!firebaseConfigured)
   const [sessionError, setSessionError] = useState('')
   const [cart, setCart] = useState<CustomerCartItem[]>([])
+  const [navKey, setNavKey] = useState(0)
+  const [profileFocus, setProfileFocus] = useState<ProfileFocus | null>(null)
 
   const applyAccount = useCallback((account: AccountResult) => {
     if (account.status === 'unverified') {
@@ -115,6 +117,15 @@ export default function StitchLinkApp() {
   function handleNavigate(nextView: View) {
     setView(nextView)
     setShowAuth(false)
+    setProfileFocus(null)
+    setNavKey(current => current + 1)
+  }
+
+  function handleNotifications() {
+    setView('profile')
+    setShowAuth(false)
+    setProfileFocus({ section: 'notifications', id: Date.now() })
+    setNavKey(current => current + 1)
   }
 
   if (!authReady) {
@@ -148,7 +159,7 @@ export default function StitchLinkApp() {
         onLogout={handleLogout}
         onSignIn={() => setShowAuth(true)}
         onCart={() => handleNavigate(isStaff ? 'create' : 'cart')}
-        onNotifications={() => handleNavigate('profile')}
+        onNotifications={handleNotifications}
       />
 
       {isStaff ? (
@@ -187,6 +198,7 @@ export default function StitchLinkApp() {
           profile={profile}
           onProfileUpdated={setProfile}
           onViewOrders={() => setView('orders')}
+          focus={profileFocus}
         />
       ) : (
         <CustomerExperience
@@ -197,6 +209,7 @@ export default function StitchLinkApp() {
           profile={registeredProfile}
           showHistory={view === 'orders'}
           externalView={customerExternalView}
+          navKey={navKey}
         />
       )}
 

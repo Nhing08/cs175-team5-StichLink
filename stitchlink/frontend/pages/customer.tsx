@@ -20,6 +20,7 @@ type CustomerExperienceProps = {
   profile: UserProfile | null
   showHistory?: boolean
   externalView?: 'home' | 'cart' | 'track' | 'history' | 'questions'
+  navKey?: number
   cart: CustomerCartItem[]
   setCart: Dispatch<SetStateAction<CustomerCartItem[]>>
 }
@@ -30,6 +31,7 @@ export function CustomerExperience({
   profile,
   showHistory = false,
   externalView,
+  navKey = 0,
   cart,
   setCart,
 }: CustomerExperienceProps) {
@@ -60,7 +62,7 @@ export function CustomerExperience({
       })
     }
   }
-  }, [externalView])
+  }, [externalView, navKey])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -150,7 +152,7 @@ export function CustomerExperience({
         orderCode={orderCode}
         setOrderCode={setOrderCode}
         autoLookup={trackFromLink}
-        viewerId={profile && !profile.isGuest ? profile.id : undefined}
+        viewerId={profile?.id}
       />
     )
   }
