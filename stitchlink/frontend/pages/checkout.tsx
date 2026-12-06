@@ -6,11 +6,13 @@ import { ensureCustomerIdentity } from '../../backend/auth/firebase-auth'
 import { firebaseConfigured } from '../../database/firebase/client'
 import { createCustomerOrder } from '../../database/repositories/orders'
 import { OrderPhotoGallery } from '../components/order-photos'
-import type { Order, OrderItem, UserProfile } from '../types'
+import type { Address, Order, OrderItem, UserProfile } from '../types'
 import type { CustomerCartItem } from './customer-types'
 import { TEMPORARY_PICKUP_FEE } from './cart'
 import { localDateString } from '../checkout/local-date'
 import { CARD_PAYMENTS_AVAILABLE } from '../checkout/payment'
+import { startCardCheckout } from '../checkout/card-checkout'
+import { formatAddress } from '../checkout/address'
 import {
   cleanAddress,
   validateCheckoutForm,
@@ -27,6 +29,21 @@ function FieldError({ id, message }: { id: string; message?: string }) {
       {message}
     </small>
   ) : null
+}
+
+function AddressSummary({ addresses }: { addresses: { pickup: Address; return: Address } }) {
+  return (
+    <div className="order-summary">
+      <div className="cart-total">
+        <span>Pickup address</span>
+        <strong>{formatAddress(addresses.pickup)}</strong>
+      </div>
+      <div className="cart-total">
+        <span>Return address</span>
+        <strong>{formatAddress(addresses.return)}</strong>
+      </div>
+    </div>
+  )
 }
 
 type CheckoutPageProps = {
@@ -54,6 +71,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   const [confirmedItems, setConfirmedItems] = useState<OrderItem[]>([])
   const [errors, setErrors] = useState<CheckoutErrors>({})
   const [sameReturnAddress, setSameReturnAddress] = useState(true)
+  const [savedAddresses, setSavedAddresses] = useState<{ pickup: Address; return: Address } | null>(null)
   const attemptId = useRef<string | null>(null)
   const submissionLock = useRef(false)
 
@@ -146,14 +164,30 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
       attemptId.current = stableAttemptId
       const orderId = `SL-${stableAttemptId.replaceAll('-', '').toUpperCase()}`
 
+      // Card orders are priced by the payments server, so the saved total always
+      // matches what Stripe charges. Pay at pickup keeps the cart's own prices.
+      const cardSession =
+        paymentMethod === 'card'
+          ? await startCardCheckout(
+              orderId,
+              cart.map(item => ({
+                serviceId: item.service.id ?? '',
+                garment: item.garment,
+                quantity: item.quantity ?? 1,
+              })),
+              contact.email
+            )
+          : null
+
       const session = {
-        totalCents: Math.round(total * 100),
-        items: cart.map(item => ({
+        totalCents: cardSession ? cardSession.totalCents : Math.round(total * 100),
+        clientSecret: cardSession?.clientSecret,
+        items: cart.map((item, index) => ({
           garment: item.garment,
           material: item.material,
           service: item.service.name,
           answers: item.answers,
-          price: getItemTotal(item) / (item.quantity ?? 1),
+          price: cardSession?.items[index]?.price ?? getItemTotal(item) / (item.quantity ?? 1),
           quantity: item.quantity ?? 1,
         })),
       }
@@ -214,16 +248,14 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
       )
       setSavedOrderId(orderId)
       setSavedPaymentMethod(paymentMethod)
+      setSavedAddresses({ pickup: pickupAddress, return: returnAddress })
       onOrderSaved?.()
       if (paymentMethod === 'pay-at-pickup') {
         setConfirmed(true)
         void notifyOrderByEmail('created', orderId).catch(() => {
           setNotificationError('Your order is saved, but we could not send the confirmation email.')
         })
-      } else if (
-        'clientSecret' in session &&
-        typeof session.clientSecret === 'string'
-      ) {
+      } else if (session.clientSecret) {
         setClientSecret(session.clientSecret)
       } else {
         throw new Error('Stripe did not return a secure checkout session.')
@@ -247,7 +279,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   function completePayment() {
     setConfirmed(true)
     void notifyOrderByEmail('created', savedOrderId).catch(() => {
-      setNotificationError('Your order is paid, but we could not send the confirmation email.')
+      setNotificationError('Your order is saved, but we could not send the confirmation email.')
     })
   }
 
@@ -255,9 +287,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
     return (
       <main className="flow-page">
         <section className="flow-card">
-          <p className="eyebrow">
-            {savedPaymentMethod === 'pay-at-pickup' ? 'Order received' : 'Payment complete'}
-          </p>
+          <p className="eyebrow">Order received</p>
           <h1>Thank you.</h1>
           <p>
             Your order {savedOrderId} is saved. You can check its status anytime
@@ -266,8 +296,9 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
           <p>
             {savedPaymentMethod === 'pay-at-pickup'
               ? 'Payment is due at pickup. We will contact you to coordinate your Riverside pickup.'
-              : 'We will contact you to coordinate your Riverside pickup. The final quote may change after the garment is reviewed.'}
+              : 'Payment processing: your order will show as paid once Stripe confirms the payment. We will contact you to coordinate your Riverside pickup.'}
           </p>
+          {savedAddresses && <AddressSummary addresses={savedAddresses} />}
           {notificationError && (
             <p className="checkout-status-note" role="status">
               {notificationError}
@@ -489,7 +520,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                     value="card"
                     disabled={!CARD_PAYMENTS_AVAILABLE}
                   />
-                  Pay by card with Stripe (coming soon)
+                  Pay by card with Stripe{CARD_PAYMENTS_AVAILABLE ? '' : ' (coming soon)'}
                 </label>
                 <label>
                   <input
@@ -563,6 +594,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
         ) : (
           <>
             <p>Review your order and pay securely by card.</p>
+            {savedAddresses && <AddressSummary addresses={savedAddresses} />}
 
             {error && (
               <p className="form-error" role="alert">

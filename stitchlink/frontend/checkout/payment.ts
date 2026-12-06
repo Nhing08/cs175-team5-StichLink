@@ -1,5 +1,10 @@
 import type { Order, PaymentMethod } from '../types'
-export const CARD_PAYMENTS_AVAILABLE = false
+// Card payments need the Stripe publishable key and the payments server's URL
+// (see payments-server/README.md). Without both, card stays "coming soon", so the
+// static site on Firebase Hosting keeps working with pay at pickup only.
+export const STRIPE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ''
+export const PAYMENTS_API_URL = (process.env.NEXT_PUBLIC_PAYMENTS_API_URL ?? '').replace(/\/+$/, '')
+export const CARD_PAYMENTS_AVAILABLE = Boolean(STRIPE_PUBLISHABLE_KEY && PAYMENTS_API_URL)
 
 const METHOD_LABELS: Record<PaymentMethod, string> = {
   card: 'Card',
