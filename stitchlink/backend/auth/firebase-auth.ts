@@ -13,7 +13,7 @@ import {
 } from 'firebase/auth'
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
 import { firebaseAuth, firebaseConfigured, firestore } from '../../database/firebase/client'
-import type { Role, UserProfile } from '../../frontend/types'
+import type { Address, Role, UserProfile } from '../../frontend/types'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -96,6 +96,33 @@ function profileFromAuthUser(user: User, role: Role = 'customer'): UserProfile {
   }
 }
 
+const ADDRESS_LIMITS = { street: 120, city: 80, postcode: 12 } as const
+
+function readAddress(value: unknown): Address {
+  const stored = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  return {
+    street: typeof stored.street === 'string' ? stored.street : '',
+    city: typeof stored.city === 'string' ? stored.city : '',
+    postcode: typeof stored.postcode === 'string' ? stored.postcode : '',
+  }
+}
+
+function cleanAddress(address: Address | undefined): Address {
+  const cleaned = {
+    street: address?.street.trim() ?? '',
+    city: address?.city.trim() ?? '',
+    postcode: address?.postcode.trim() ?? '',
+  }
+  if (
+    cleaned.street.length > ADDRESS_LIMITS.street ||
+    cleaned.city.length > ADDRESS_LIMITS.city ||
+    cleaned.postcode.length > ADDRESS_LIMITS.postcode
+  ) {
+    throw new Error('Address details are too long. Shorten the street, city, or postcode.')
+  }
+  return cleaned
+}
+
 export async function getUserProfile(user: User): Promise<UserProfile> {
   const { db } = requireFirebase()
   const profileRef = doc(db, 'users', user.uid)
@@ -110,6 +137,7 @@ export async function getUserProfile(user: User): Promise<UserProfile> {
     ...profileFromAuthUser(user, data.role === 'staff' ? 'staff' : 'customer'),
     name: typeof data.name === 'string' ? data.name : user.displayName ?? '',
     phone: typeof data.phone === 'string' ? data.phone : user.phoneNumber ?? '',
+    address: readAddress(data.address),
   }
 }
 
@@ -191,9 +219,21 @@ export async function continueAsGuest(): Promise<AccountResult> {
   return resolveAccount(user)
 }
 
+async function signInGuest(auth: NonNullable<typeof firebaseAuth>) {
+  try {
+    return (await signInAnonymously(auth)).user
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
+    if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+      throw new Error('Guest checkout is unavailable: Anonymous sign-in is not enabled in Firebase Authentication.')
+    }
+    throw error
+  }
+}
+
 export async function ensureCustomerIdentity(): Promise<UserProfile> {
   const { auth } = requireFirebase()
-  const user = auth.currentUser ?? (await signInAnonymously(auth)).user
+  const user = auth.currentUser ?? (await signInGuest(auth))
   const account = await resolveAccount(user)
   if (account.status === 'unverified') {
     throw new Error('Verify your email before continuing.')
@@ -208,11 +248,13 @@ export async function updateUserProfile(profile: UserProfile): Promise<UserProfi
     throw new Error('Please sign in again before editing your profile.')
   }
   await updateProfile(user, { displayName: profile.name.trim() })
+  const address = cleanAddress(profile.address)
   await setDoc(doc(db, 'users', user.uid), {
     id: user.uid,
     name: profile.name.trim(),
     email: user.email ?? profile.email,
     phone: profile.phone?.trim() ?? '',
+    address,
     role: profile.role,
     updatedAt: new Date().toISOString(),
   }, { merge: true })
@@ -220,7 +262,8 @@ export async function updateUserProfile(profile: UserProfile): Promise<UserProfi
     ...profile,
     name: profile.name.trim(),
     email: user.email ?? profile.email,
-    phone: profile.phone?.trim() ?? ''
+    phone: profile.phone?.trim() ?? '',
+    address,
   }
 }
 

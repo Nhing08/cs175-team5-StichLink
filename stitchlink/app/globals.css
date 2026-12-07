@@ -26,7 +26,7 @@ body {
 }
 
 body {
-  font-family: 'Arima', Georgia, serif;
+  font-family: "Times New Roman", Times, serif;
 }
 
 button,
@@ -111,7 +111,7 @@ a {
   border-radius: 999px;
   background: var(--cream);
   color: var(--brown);
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 13px;
   font-weight: 600;
   line-height: 24px;
@@ -197,7 +197,7 @@ a {
 .eyebrow {
   margin: 0 0 10px;
   color: #373737;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 12px;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -243,7 +243,7 @@ a {
   background: var(--field);
   color: #17110e;
   outline: 0;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 18px;
 }
 
@@ -273,9 +273,9 @@ a {
 
 .button {
   border: 0;
-  min-height: 74px;
-  padding: 14px 24px;
-  font-size: clamp(20px, 3vw, 32px);
+  min-height: 46px;
+  padding: 10px 20px;
+  font-size: 17px;
 }
 
 .button-secondary {
@@ -302,7 +302,7 @@ a {
   margin: 24px 0 0;
   padding: 16px;
   background: #dcebd9;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
 }
 
 .site-footer {
@@ -318,7 +318,7 @@ a {
   display: flex;
   align-items: center;
   gap: 24px;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 21px;
   font-weight: 500;
 }
@@ -401,7 +401,7 @@ a {
   margin: 18px auto 0;
   max-width: 430px;
   color: #aeaeae;
-  font-family: 'Arima', Georgia, serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 15px;
   text-align: center;
 }
@@ -418,7 +418,7 @@ a {
   flex-direction: column;
   gap: 8px;
   color: #373737;
-  font-family: 'Arima', Georgia, serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 16px;
   text-align: left;
 }
@@ -431,7 +431,7 @@ a {
   border-radius: 14px;
   background: var(--paper);
   color: #231e22;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 18px;
   text-align: left;
 }
@@ -452,7 +452,7 @@ a {
   border: 0;
   background: none;
   color: #805568;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 15px;
 }
 
@@ -488,7 +488,9 @@ a {
   }
 
   .header-cart-button {
-    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 
   .header-cart-button svg {
@@ -598,7 +600,7 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: "Times New Roman", Times, serif;
 }
 
 button,
@@ -682,7 +684,7 @@ button {
 }
 
 .brand-tagline {
-  font-family: Arial, sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 8px;
   letter-spacing: 3px;
   color: var(--plum);
@@ -3050,7 +3052,7 @@ body:has(.flow-page, .customer-home)
 
 .workspace-card > h1 {
   margin-bottom: 24px;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: clamp(28px, 3vw, 38px);
   font-weight: 600;
   letter-spacing: -.03em;
@@ -3064,11 +3066,11 @@ body:has(.flow-page, .customer-home)
 
 .metric-card span,
 .section-heading h2 {
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
 }
 
 .metric-card strong {
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 36px;
   font-weight: 600;
 }
@@ -3110,7 +3112,7 @@ body:has(.flow-page, .customer-home)
 }
 
 .order-list-number {
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-weight: 600;
 }
 
@@ -3126,7 +3128,7 @@ body:has(.flow-page, .customer-home)
   padding: 5px 10px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
@@ -3151,25 +3153,40 @@ body:has(.flow-page, .customer-home)
   border-color: #d9c7e9;
 }
 
+.status-out-for-delivery {
+  color: #644386;
+  background: #d8c2ec;
+  border-color: #bb9bd9;
+}
+
 .status-completed {
   color: #205b3c;
   background: #e2f2e7;
   border-color: #bfdfc9;
 }
 
-.status-pickup-scheduled,
-.status-picked-up,
-.status-out-for-delivery {
-  color: #275269;
-  background: #e3f1f4;
-  border-color: #c3dfe5;
+.status-pickup-scheduled {
+  color: #7a3a0b;
+  background: #fde8d4;
+  border-color: #f3cba5;
 }
 
-.status-action-needed,
-.status-cancelled {
+.status-picked-up {
+  color: #5c2a05;
+  background: #f7c99a;
+  border-color: #e6a96b;
+}
+
+.status-action-needed {
   color: #822e2e;
   background: #f9e6e3;
   border-color: #ebc5bf;
+}
+
+status-cancelled {
+  color: #45413d;
+  background: #e6e3e0;
+  border-color: #cbc6c1;
 }
 
 .order-detail-pane {
@@ -3296,7 +3313,7 @@ body:has(.flow-page, .customer-home)
   justify-content: space-between;
   gap: 14px;
   color: #62574f;
-  font-family: 'Instrument Sans', sans-serif;
+  font-family: "Times New Roman", Times, serif;
   font-size: 14px;
   line-height: 1.65;
 }
@@ -3647,9 +3664,11 @@ body:has(.flow-page, .customer-home)
 }
 
 .profile-account h1 {
-  margin: 0 0 10px;
-  font-size: clamp(38px, 5vw, 52px);
-  line-height: 1.1;
+  font-family: "Times New Roman", Times, serif;
+  font-weight: 200;
+  margin: 8px 0 7px;
+  font-size: clamp(32px, 4vw, 46px);
+  letter-spacing: -1.8px;
 }
 
 .profile-account > p:not(.eyebrow, .form-error, .success-message) {
@@ -3706,6 +3725,82 @@ body:has(.flow-page, .customer-home)
   justify-self: start;
 }
 
+.profile-form select,
+.profile-form textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 13px;
+  border: 1px solid #cfc0b8;
+  border-radius: 9px;
+  background: #fff;
+  color: #221812;
+  font: inherit;
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.profile-form textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.profile-form select:hover,
+.profile-form textarea:hover {
+  border-color: #9d7b69;
+}
+
+.profile-form select:focus-visible,
+.profile-form textarea:focus-visible {
+  border-color: #7c5948;
+  box-shadow: 0 0 0 3px rgba(124, 89, 72, .16);
+}
+
+.profile-form .full-row {
+  grid-column: 1 / -1;
+}
+
+.profile-form fieldset.preference-options {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.profile-form .preference-options legend {
+  margin: 0 0 4px;
+  padding: 0;
+  color: #49392f;
+  font: 14px 'Instrument Sans', Arial, sans-serif;
+}
+
+.profile-form .preference-option {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.profile-form .preference-option input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: #7c5948;
+  cursor: pointer;
+}
+
+.profile-form .preference-option input:focus-visible {
+  outline: 3px solid rgba(124, 89, 72, .16);
+  outline-offset: 2px;
+}
+
+
 .profile-actions {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -3727,6 +3822,30 @@ body:has(.flow-page, .customer-home)
 }
 
 .profile-actions .profile-form .button {
+  grid-column: 1 / -1;
+}
+
+.profile-section {
+  min-width: 0;
+  margin-top: 32px;
+  padding-top: 28px;
+  border-top: 1px solid #e9dfda;
+  scroll-margin-top: 104px;
+}
+
+.profile-section h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.profile-section > p:not(.form-error) {
+  margin: 0 0 20px;
+  color: #73665e;
+  font-size: 15px;
+}
+
+.profile-section .profile-form .button {
   grid-column: 1 / -1;
 }
 
@@ -3966,8 +4085,9 @@ body:has(.flow-page, .customer-home)
 
 .photo-upload-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  align-content: start;
   gap: 12px;
 }
 
@@ -4031,6 +4151,91 @@ body:has(.flow-page, .customer-home)
 .photo-loading {
   color: #73665e;
   font: 13px 'Instrument Sans', Arial, sans-serif;
+}
+
+.photo-upload-result {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.photo-upload-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.photo-upload-actions button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #73665e;
+  font: 600 13px 'Instrument Sans', Arial, sans-serif;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.photo-upload-actions button:hover {
+  color: #331f0f;
+}
+
+.order-photo {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.order-photo figcaption {
+  color: #73665e;
+  font: 12px 'Instrument Sans', Arial, sans-serif;
+}
+
+.order-photo-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.order-photo-button .order-item-photo {
+  margin-top: 0;
+  max-width: 100%;
+}
+
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(30, 20, 12, .82);
+}
+
+.photo-lightbox img {
+  max-width: min(92vw, 960px);
+  max-height: 80vh;
+  border-radius: 8px;
+  background: #fffdfb;
+}
+
+.photo-lightbox p {
+  margin: 0;
+  color: #fffdfb;
+  font: 14px 'Instrument Sans', Arial, sans-serif;
+}
+
+.photo-lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  border: 0;
+  background: none;
+  color: #fffdfb;
+  font-size: 34px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 @media (max-width: 760px) {
@@ -4272,6 +4477,14 @@ body:has(.flow-page, .customer-home)
   }
 }
 
+.order-card-section {
+  background: #fffdfb;
+  border-radius: 28px;
+  border: 1px solid rgba(186, 154, 136, 0.28);
+  padding: clamp(24px, 4vw, 42px);
+  box-shadow: 0 4px 20px rgba(51, 31, 15, 0.04);
+}
+
 nextjs-portal {
   display: none !important;
 }
@@ -4436,4 +4649,138 @@ nextjs-portal {
   .workspace-card .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+}
+
+.workspace-card .dashboard-section-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.workspace-card .dashboard-section-heading .text-button {
+  margin: 0 0 0 auto;
+  flex-shrink: 0;
+}
+
+.orders-toolbar {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--brown);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--brown);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.filter-chip[aria-pressed='true'] {
+  background: var(--brown);
+  color: var(--white);
+}
+
+.filter-chip:focus-visible,
+.order-search input:focus-visible {
+  outline: 2px solid var(--brown);
+  outline-offset: 2px;
+}
+
+.order-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.order-search label {
+  color: var(--brown);
+  font-size: 15px;
+}
+
+.order-search input {
+  flex: 1 1 14rem;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--brown);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--brown);
+  font: inherit;
+  font-size: 15px;
+}
+
+.workspace-card .back-to-dashboard {
+  display: flex;
+  margin-bottom: 18px;
+}
+
+.order-status-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.order-status-select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--brown);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--brown);
+  font: inherit;
+  font-size: 15px;
+}
+
+.recent-orders .section-heading .text-button {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.field-error {
+  color: #9b4545;
+  font-size: 13px;
+}
+
+.flow-card input[aria-invalid='true'] {
+  border-color: #c26a6a;
+}
+
+.address-fieldset {
+  margin: 20px 0;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.address-fieldset[hidden] {
+  display: none;
+}
+
+.address-fieldset legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.flow-card .checkbox-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow-card .checkbox-row input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
 }

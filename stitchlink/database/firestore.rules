@@ -32,19 +32,24 @@ service cloud.firestore {
       allow delete: if false;
 
       match /orders/{orderId} {
-        allow create: if registeredCustomer()
+        // Guest (anonymous) sessions may create and read only their own orders; verifiedAccount()
+        // covers guests and email-verified accounts, and the userId check ties access to the caller.
+        allow create: if verifiedAccount()
           && userId == request.auth.uid
           && request.resource.data.id == orderId
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.customerId == request.auth.uid
           && request.resource.data.status == 'Order Received';
-        allow read: if registeredCustomer() && (userId == request.auth.uid || isStaff());
+        allow read: if verifiedAccount() && (userId == request.auth.uid || isStaff());
         allow update: if isStaff()
           && request.resource.data.id == resource.data.id
           && request.resource.data.ownerId == resource.data.ownerId
           && request.resource.data.customerId == resource.data.customerId;
         allow delete: if isStaff();
       }
+    }
+    match /{path=**}/orders/{orderId} {
+      allow read: if isStaff();
     }
     match /publicTracking/{orderId} {
       allow get: if true;
@@ -67,7 +72,12 @@ service cloud.firestore {
     }
 
     match /profiles/{userId} {
-      allow read, write: if registeredCustomer() && userId == request.auth.uid;
+      allow read: if registeredCustomer() && userId == request.auth.uid;
+      allow create, update: if registeredCustomer()
+        && userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['clothing', 'notifications', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

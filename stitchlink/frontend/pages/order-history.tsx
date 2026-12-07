@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { listOrders } from '../../database/repositories/orders'
+import { sortNewestFirst } from '../order-filters'
 import type { Order, UserProfile } from '../types'
 import { OrderInfoPage } from './order-info'
 
@@ -19,13 +20,14 @@ export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const {
-    data: orders = [],
+    data: fetchedOrders = [],
     isLoading,
     error,
   } = useSWR(
     profile ? `order-history-${profile.id}` : null,
     () => listOrders(profile!.id, 'customer')
   )
+  const orders = sortNewestFirst(fetchedOrders)
 
   const selectedOrder = orders.find(order => order.id === selectedId) ?? null
 

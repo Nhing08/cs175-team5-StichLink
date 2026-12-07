@@ -3,7 +3,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import useSWR from 'swr'
 import { pricingDisclaimer, sampleServices } from '../../backend/data/sample'
-import { listOrders } from '../../database/repositories/orders'
+import { listRecentOrders } from '../../database/repositories/orders'
 import type { UserProfile } from '../types'
 import { CartPage } from './cart'
 import type { CustomerCartItem } from './customer-types'
@@ -19,7 +19,8 @@ type CustomerExperienceProps = {
   signedIn: boolean
   profile: UserProfile | null
   showHistory?: boolean
-  externalView?: 'home' | 'cart' | 'track' | 'history'
+  externalView?: 'home' | 'cart' | 'track' | 'history' | 'questions'
+  navKey?: number
   cart: CustomerCartItem[]
   setCart: Dispatch<SetStateAction<CustomerCartItem[]>>
 }
@@ -30,8 +31,9 @@ export function CustomerExperience({
   profile,
   showHistory = false,
   externalView,
+  navKey = 0,
   cart,
-  setCart
+  setCart,
 }: CustomerExperienceProps) {
   const [view, setView] = useState<CustomerView>(
     externalView ?? (showHistory ? 'history' : 'home')
@@ -49,8 +51,18 @@ export function CustomerExperience({
   })
 
   useEffect(() => {
-    if (externalView) setView(externalView)
-  }, [externalView])
+    if (externalView) {
+    setView(externalView)
+    if (externalView === 'questions' && !selected) {
+      setSelected({
+        service: undefined as any,
+        garment: '',
+        material: '',
+        answers: {},
+      })
+    }
+  }
+  }, [externalView, navKey])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -59,17 +71,27 @@ export function CustomerExperience({
   const {
     data: recentOrders = [],
     isLoading: ordersLoading,
-    error: ordersError
+    error: ordersError,
   } = useSWR(
     profile ? `recent-customer-orders-${profile.id}` : null,
-    () => listOrders(profile!.id, 'customer')
+    () => listRecentOrders(profile!.id, 5)
   )
+
+  const startOrder = () => {
+    setSelected({
+      service: undefined as any,
+      garment: '',
+      material: '',
+      answers: {},
+    })
+    setView('questions')
+  }
 
   function saveItem(item: CustomerCartItem) {
     setCart(current =>
       editingIndex === null
         ? [...current, item]
-        : current.map((existing, index) => index === editingIndex ? item : existing)
+        : current.map((existing, index) => (index === editingIndex ? item : existing))
     )
     setEditingIndex(null)
     setSelected(undefined)
@@ -78,13 +100,15 @@ export function CustomerExperience({
 
   if (view === 'questions' && selected) {
     return (
-      <QuestionScreen service={selected.service}
+      <QuestionScreen
+        service={selected.service}
         initialItem={editingIndex === null ? undefined : selected}
         onBack={() => {
-          setSelected(undefined);
+          setSelected(undefined)
           setView('home')
         }}
-        onAdd={saveItem} />
+        onAdd={saveItem}
+      />
     )
   }
 
@@ -98,8 +122,8 @@ export function CustomerExperience({
           setCart(current => current.filter((_, itemIndex) => itemIndex !== index))
         }
         onEdit={index => {
-          setEditingIndex(index);
-          setSelected(cart[index]);
+          setEditingIndex(index)
+          setSelected(cart[index])
           setView('questions')
         }}
       />
@@ -112,6 +136,12 @@ export function CustomerExperience({
         cart={cart}
         profile={profile}
         onBack={() => setView('cart')}
+        onOrderSaved={() => setCart([])}
+        onTrackOrder={code => {
+          setOrderCode(code)
+          setTrackFromLink(true)
+          setView('track')
+        }}
       />
     )
   }
@@ -122,6 +152,7 @@ export function CustomerExperience({
         orderCode={orderCode}
         setOrderCode={setOrderCode}
         autoLookup={trackFromLink}
+        viewerId={profile?.id}
       />
     )
   }
@@ -135,13 +166,17 @@ export function CustomerExperience({
       <section className="home-hero">
         <p className="eyebrow">Riverside alterations, made simple</p>
         <h1>
-          <span className="hero-line">Bought something you love,</span>{' '}
-          but it doesn’t quite fit?
+          <span className="hero-line">Bought something you love,</span>
+          <span className="hero-line">but it doesn’t quite fit?</span>
         </h1>
+
         <p>Flat prices upfront, convenient pickup and return, and clear order tracking from start to finish.</p>
         <div className="home-actions">
+          <button className="button button-primary" onClick={startOrder}>
+            Start an order
+          </button>
           <button
-            className="button button-primary"
+            className="button button-secondary"
             onClick={() => document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' })}
           >
             Browse fixes
@@ -196,9 +231,16 @@ export function CustomerExperience({
       </section>
 
       <section className="recent-orders">
-        <div>
-          <p className="eyebrow">For your convenience</p>
-          <h2>{profile ? 'Recent Orders' : 'Keep up with your order'}</h2>
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">For your convenience</p>
+            <h2>{profile ? 'Recent Orders' : 'Keep up with your order'}</h2>
+          </div>
+          {profile && (
+            <button className="text-button" type="button" onClick={() => setView('history')}>
+              View All
+            </button>
+          )}
         </div>
         {profile ? (
           ordersLoading ? (
@@ -207,7 +249,7 @@ export function CustomerExperience({
             <p className="form-error" role="alert">
               Your orders couldn&apos;t be loaded right now.
             </p>
-          ) : recentOrders.length ?
+          ) : recentOrders.length ? (
             recentOrders.map(order => (
               <article className="recent-order-card" key={order.id}>
                 <div>
@@ -216,11 +258,12 @@ export function CustomerExperience({
                 </div>
                 <span className="status-pill">{order.status}</span>
               </article>
-            )) : (
-              <p>
-                No orders yet. Orders from this signed-in or guest session will appear here.
-              </p>
-            )
+            ))
+          ) : (
+            <p>
+              No orders yet. Orders from this signed-in or guest session will appear here.
+            </p>
+          )
         ) : (
           <>
             <p>
