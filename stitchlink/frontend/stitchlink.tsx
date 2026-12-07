@@ -210,6 +210,8 @@ export default function StitchLinkApp() {
           showHistory={view === 'orders'}
           externalView={customerExternalView}
           navKey={navKey}
+          onProfile={() => handleNavigate('profile')}
+
         />
       )}
 
