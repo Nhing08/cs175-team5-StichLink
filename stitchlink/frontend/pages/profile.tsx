@@ -19,9 +19,11 @@ type ProfilePageProps = {
   onProfileUpdated: (profile: UserProfile) => void
   onViewOrders: () => void
   focus?: ProfileFocus | null
+  // Goes to the Home page (customer Home, or the dashboard for staff).
+  onHome?: () => void
 }
 
-export function ProfilePage({ profile, onProfileUpdated, onViewOrders, focus }: ProfilePageProps) {
+export function ProfilePage({ profile, onProfileUpdated, onViewOrders, focus, onHome }: ProfilePageProps) {
   const isCustomer = profile.role === 'customer' && !profile.isGuest
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -85,7 +87,27 @@ export function ProfilePage({ profile, onProfileUpdated, onViewOrders, focus }: 
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not change your password.') }
   }
 
-  return <main className="workspace-page"><section className="workspace-card profile-account"><h1>Profile</h1><p>Manage your contact information and order updates.</p>
+  const homeButton = onHome ? (
+    <button
+      type="button"
+      className="button"
+      onClick={onHome}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '4px',
+        width: 'auto',
+        minHeight: 0,
+        margin: '20px 0',
+        padding: '10px 0',
+        fontSize: '1.2rem',
+      }}
+    >
+      <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span> Back to Home
+    </button>
+  ) : null
+
+  return <main className="workspace-page"><section className="workspace-card profile-account">{homeButton}<h1>Profile</h1><p>Manage your contact information and order updates.</p>
     <form className="profile-form" onSubmit={saveProfile}><label>Name<input name="name" defaultValue={profile.name} autoComplete="name" required /></label><label>Email<input value={profile.email} readOnly disabled /></label><label>Phone<input name="phone" type="tel" defaultValue={profile.phone ?? ''} autoComplete="tel" /></label><label className="full-row">Street address<input name="street" defaultValue={profile.address?.street ?? ''} autoComplete="street-address" maxLength={120} /></label><label>City<input name="city" defaultValue={profile.address?.city ?? ''} autoComplete="address-level2" maxLength={80} /></label><label>Postcode<input name="postcode" defaultValue={profile.address?.postcode ?? ''} autoComplete="postal-code" maxLength={12} /></label><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button></form>
     {isCustomer && <>
       <section className="profile-section" aria-labelledby="clothing-title">
@@ -107,5 +129,6 @@ export function ProfilePage({ profile, onProfileUpdated, onViewOrders, focus }: 
     </>}
     <div className="profile-actions"><button className="button button-secondary" onClick={onViewOrders}>Order history</button><section><h2>Password</h2>{<form className="profile-form" onSubmit={savePassword}><label>New password<input name="newPassword" type="password" minLength={8} autoComplete="new-password" required /></label><label>Confirm new password<input name="confirmPassword" type="password" minLength={8} autoComplete="new-password" required /></label><button className="button button-secondary" type="submit">Change password</button></form>}</section></div>
     {(message || error) && <p className={error ? 'form-error' : 'success-message'} role={error ? 'alert' : 'status'}>{error || message}</p>}
+    {homeButton}
   </section></main>
 }

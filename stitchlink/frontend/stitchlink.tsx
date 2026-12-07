@@ -168,6 +168,7 @@ export default function StitchLinkApp() {
             profile={profile}
             onProfileUpdated={setProfile}
             onViewOrders={() => setView('orders')}
+            onHome={() => handleNavigate('dashboard')}
           />
         ) : (
           <Workspace
@@ -199,6 +200,7 @@ export default function StitchLinkApp() {
           onProfileUpdated={setProfile}
           onViewOrders={() => setView('orders')}
           focus={profileFocus}
+          onHome={() => handleNavigate('home')}
         />
       ) : (
         <CustomerExperience
@@ -211,7 +213,6 @@ export default function StitchLinkApp() {
           externalView={customerExternalView}
           navKey={navKey}
           onProfile={() => handleNavigate('profile')}
-
         />
       )}
 
