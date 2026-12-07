@@ -55,26 +55,30 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
   // { method: 'Pay at pickup', status: 'Unpaid (due at pickup)' }.
   const payment = describePayment(order)
 
+  const backButton = (
+    <button
+      type="button"
+      className="button"
+      onClick={onBack}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '4px',
+        width: 'auto',
+        minHeight: 0,
+        margin: '20px 0',
+        padding: '10px 0',
+        fontSize: '1.2rem',
+      }}
+    >
+      <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span> Back to order history
+    </button>
+  )
+
   return (
     <main className="flow-page">
       <section className="flow-card order-info-card">
-       <button
-          type="button"
-          className="button"
-          onClick={onBack}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            width: 'auto',
-            minHeight: 0,
-            margin: '20px 0',
-            padding: '10px 0',
-            fontSize: '1.2rem',
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span> Back to order history
-        </button>
+        {backButton}
         <p className="eyebrow">Order details</p>
         <h1>{order.id}</h1>
 
@@ -217,6 +221,8 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
             We couldn&apos;t determine this order&apos;s current status.
           </p>
         )}
+
+        {backButton}
       </section>
     </main>
   )
