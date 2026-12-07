@@ -1,5 +1,6 @@
 'use client'
 
+
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import useSWR from 'swr'
 import { pricingDisclaimer, sampleServices } from '../../backend/data/sample'
@@ -13,6 +14,7 @@ import { OrderHistoryPage } from './order-history'
 import { QuestionScreen } from './question-screen'
 import { TrackOrderPage } from './track-order'
 
+
 type CustomerView = 'home' | 'questions' | 'cart' | 'checkout' | 'track' | 'history'
 type CustomerExperienceProps = {
   onSignIn: () => void
@@ -24,6 +26,7 @@ type CustomerExperienceProps = {
   cart: CustomerCartItem[]
   setCart: Dispatch<SetStateAction<CustomerCartItem[]>>
 }
+
 
 export function CustomerExperience({
   onSignIn,
@@ -43,12 +46,14 @@ export function CustomerExperience({
   const [orderCode, setOrderCode] = useState('')
   const [trackFromLink, setTrackFromLink] = useState(false)
 
+
   // Checkout's tracking link (/?track=SL-...) opens the tracking page.
   useTrackingLink(code => {
     setOrderCode(code)
     setTrackFromLink(true)
     setView('track')
   })
+
 
   useEffect(() => {
     if (externalView) {
@@ -64,9 +69,11 @@ export function CustomerExperience({
   }
   }, [externalView, navKey])
 
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [view])
+
 
   const {
     data: recentOrders = [],
@@ -76,6 +83,7 @@ export function CustomerExperience({
     profile ? `recent-customer-orders-${profile.id}` : null,
     () => listRecentOrders(profile!.id, 5)
   )
+
 
   const startOrder = () => {
     setSelected({
@@ -87,6 +95,7 @@ export function CustomerExperience({
     setView('questions')
   }
 
+
   function saveItem(item: CustomerCartItem) {
     setCart(current =>
       editingIndex === null
@@ -97,6 +106,7 @@ export function CustomerExperience({
     setSelected(undefined)
     setView('cart')
   }
+
 
   if (view === 'questions' && selected) {
     return (
@@ -111,6 +121,7 @@ export function CustomerExperience({
       />
     )
   }
+
 
   if (view === 'cart') {
     return (
@@ -130,6 +141,7 @@ export function CustomerExperience({
     )
   }
 
+
   if (view === 'checkout') {
     return (
       <CheckoutPage
@@ -146,20 +158,34 @@ export function CustomerExperience({
     )
   }
 
-  if (view === 'track') {
+
+    if (view === 'track') {
     return (
       <TrackOrderPage
         orderCode={orderCode}
         setOrderCode={setOrderCode}
         autoLookup={trackFromLink}
         viewerId={profile?.id}
+        onHome={() => {
+          setTrackFromLink(false)
+          window.history.replaceState(null, '', window.location.pathname)
+          setView('home')
+        }}
       />
     )
   }
 
+
   if (view === 'history') {
-    return <OrderHistoryPage profile={profile} onSignIn={onSignIn} />
+    return (
+      <OrderHistoryPage
+        profile={profile}
+        onSignIn={onSignIn}
+        onHome ={() => setView('home')}
+      />
+    )
   }
+
 
   return (
     <main className="customer-home">
@@ -169,6 +195,7 @@ export function CustomerExperience({
           <span className="hero-line">Bought something you love,</span>
           <span className="hero-line">but it doesn’t quite fit?</span>
         </h1>
+
 
         <p>Flat prices upfront, convenient pickup and return, and clear order tracking from start to finish.</p>
         <div className="home-actions">
@@ -187,6 +214,7 @@ export function CustomerExperience({
         </div>
       </section>
 
+
       <section className="service-menu" id="services">
         <div className="section-heading">
           <div>
@@ -197,6 +225,7 @@ export function CustomerExperience({
             Cart ({cart.length})
           </button>
         </div>
+
 
         <div className="service-grid">
           {sampleServices.map(service => (
@@ -224,11 +253,13 @@ export function CustomerExperience({
           ))}
         </div>
 
+
         <p className="pricing-note">
           <strong>Starting prices; custom work welcome for assessment.</strong>
           {pricingDisclaimer}
         </p>
       </section>
+
 
       <section className="recent-orders">
         <div className="section-heading">
@@ -275,6 +306,7 @@ export function CustomerExperience({
           </>
         )}
       </section>
+
 
       <section className="home-note">
         <h2>Made for Riverside</h2>
