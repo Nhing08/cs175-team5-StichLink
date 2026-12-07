@@ -58,8 +58,22 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
   return (
     <main className="flow-page">
       <section className="flow-card order-info-card">
-        <button className="back-button" type="button" onClick={onBack}>
-          Back to order history
+       <button
+          type="button"
+          className="button"
+          onClick={onBack}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            width: 'auto',
+            minHeight: 0,
+            margin: '20px 0',
+            padding: '10px 0',
+            fontSize: '1.2rem',
+          }}
+        >
+          <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span> Back to order history
         </button>
         <p className="eyebrow">Order details</p>
         <h1>{order.id}</h1>
