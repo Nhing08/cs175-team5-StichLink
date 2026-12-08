@@ -3,7 +3,8 @@
 // The web app is a static export on Firebase Hosting, so it can't run server
 // code. This server does the two things that need a secret key:
 //   POST /create-checkout-session  prices the cart and starts a Stripe Checkout
-//   POST /stripe-webhook           marks an order Paid once Stripe confirms it
+//   POST /confirm-payment          marks an order Paid after checking the payment with Stripe
+//   POST /stripe-webhook           the same, when Stripe calls in (backup)
 import 'dotenv/config'
 import express from 'express'
 import Stripe from 'stripe'
@@ -16,6 +17,7 @@ const PORT = Number(process.env.PORT ?? 4242)
 // a $10 pickup and return fee for one garment, waived for two or more.
 const PICKUP_FEE_CENTS = 1000
 const ORDER_ID_PATTERN = /^SL-[\w-]{16,80}$/
+const OWNER_ID_PATTERN = /^[\w-]{1,128}$/
 
 const secretKey = process.env.STRIPE_SECRET_KEY
 if (!secretKey) {
@@ -100,11 +102,20 @@ function priceItems(items: unknown) {
   })
 }
 
+// Passes Stripe's card fee (2.9% + 30¢) on to the customer, so what's left after
+// Stripe's cut is at least the subtotal. Rounded up to the next cent.
+function cardFeeCents(subtotalCents: number) {
+  return Math.ceil((subtotalCents + 30) / (1 - 0.029)) - subtotalCents
+}
+
 app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req, res) => {
   try {
-    const { orderId, items, email } = req.body ?? {}
+    const { orderId, ownerId, items, email } = req.body ?? {}
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
       throw new InputError('Invalid order number. Please retry checkout.')
+    }
+    if (typeof ownerId !== 'string' || !OWNER_ID_PATTERN.test(ownerId)) {
+      throw new InputError('Your session expired. Please retry checkout.')
     }
     const priced = priceItems(items)
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = priced.map(item => ({
@@ -115,16 +126,24 @@ app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req
         product_data: { name: `${item.service} — ${item.garment}`, description: `${item.turnaround} turnaround` },
       },
     }))
-    if (priced.length === 1) {
+    const pickupFeeCents = priced.length === 1 ? PICKUP_FEE_CENTS : 0
+    if (pickupFeeCents) {
       lineItems.push({
         quantity: 1,
-        price_data: { currency: 'usd', unit_amount: PICKUP_FEE_CENTS, product_data: { name: 'Riverside pickup and return' } },
+        price_data: { currency: 'usd', unit_amount: pickupFeeCents, product_data: { name: 'Riverside pickup and return' } },
       })
     }
+    const subtotalCents = priced.reduce((sum, item) => sum + item.unitAmount * item.quantity, pickupFeeCents)
+    const feeCents = cardFeeCents(subtotalCents)
+    lineItems.push({
+      quantity: 1,
+      price_data: { currency: 'usd', unit_amount: feeCents, product_data: { name: 'Card processing fee' } },
+    })
 
     const customerEmail =
       typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? email.trim().toLowerCase() : undefined
-    const metadata = { orderId, itemCount: String(priced.length) }
+    // orderId and ownerId tell /confirm-payment and the webhook which order to mark Paid.
+    const metadata = { orderId, ownerId, itemCount: String(priced.length) }
     const session = await stripe.checkout.sessions.create(
       {
         ui_mode: 'embedded_page',
@@ -136,13 +155,15 @@ app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req
         payment_intent_data: { metadata },
       },
       // Retrying the same order reuses the same session instead of making a new one.
-      { idempotencyKey: `stitchlink-${orderId}-${priced.map(item => `${item.serviceId}x${item.quantity}`).join('.')}` }
+      { idempotencyKey: `stitchlink-${orderId}-${ownerId}-${priced.map(item => `${item.serviceId}x${item.quantity}`).join('.')}-fee${feeCents}` }
     )
     if (!session.client_secret || session.amount_total === null) {
       throw new Error('Stripe did not return a complete checkout session.')
     }
     res.json({
+      sessionId: session.id,
       clientSecret: session.client_secret,
+      feeCents,
       totalCents: session.amount_total,
       items: priced.map(item => ({ serviceId: item.serviceId, price: item.unitAmount / 100, quantity: item.quantity })),
     })
@@ -156,8 +177,77 @@ app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req
   }
 })
 
-// Stripe calls this when a payment finishes. It is the only place an order
-// becomes "Paid", because the browser can't be trusted to say so.
+type MarkPaidResult = { ok: true; alreadyPaid: boolean } | { ok: false; status: number; error: string }
+
+// The one place an order becomes "Paid". It only runs with a Checkout Session that
+// came from Stripe itself (retrieved by id, or signed by Stripe in the webhook).
+async function markOrderPaid(session: Stripe.Checkout.Session): Promise<MarkPaidResult> {
+  if (session.payment_status !== 'paid') {
+    return { ok: false, status: 402, error: 'Stripe has not confirmed this payment yet.' }
+  }
+  const orderId = session.metadata?.orderId ?? ''
+  const ownerId = session.metadata?.ownerId ?? ''
+  if (!ORDER_ID_PATTERN.test(orderId) || !OWNER_ID_PATTERN.test(ownerId)) {
+    return { ok: false, status: 400, error: 'This payment is missing its order details.' }
+  }
+  if (!firebaseConfigured) {
+    return { ok: false, status: 503, error: 'Firebase is not configured on the payments server (FIREBASE_SERVICE_ACCOUNT is missing).' }
+  }
+
+  const orderRef = firestore().doc(`users/${ownerId}/orders/${orderId}`)
+  const snapshot = await orderRef.get()
+  if (!snapshot.exists) {
+    // The order is saved before payment starts; a 404 makes Stripe retry the webhook later.
+    return { ok: false, status: 404, error: 'Order not found.' }
+  }
+  const order = snapshot.data() ?? {}
+  const expectedCents = Math.round(Number(order.price) * 100)
+  if (session.amount_total !== expectedCents) {
+    console.error(`Stripe amount ${session.amount_total} does not match order ${orderId} total ${expectedCents}.`)
+    return { ok: false, status: 409, error: 'Payment amount does not match the order.' }
+  }
+  if (order.paymentStatus === 'Paid') {
+    return { ok: true, alreadyPaid: true }
+  }
+  const reference =
+    typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? session.id
+  await orderRef.update({
+    paymentStatus: 'Paid',
+    payment: { status: 'Paid', method: 'card', reference },
+    paidAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+  console.log(`Order ${orderId} marked Paid.`)
+  return { ok: true, alreadyPaid: false }
+}
+
+// Called by the checkout page right after the embedded checkout finishes. The browser
+// only sends the session id; the payment details come from Stripe, not the browser.
+app.post('/confirm-payment', express.json({ limit: '5kb' }), async (req, res) => {
+  const sessionId = req.body?.sessionId
+  if (typeof sessionId !== 'string' || !/^cs_[\w]{10,200}$/.test(sessionId)) {
+    res.status(400).json({ paid: false, error: 'Invalid checkout session.' })
+    return
+  }
+  let session: Stripe.Checkout.Session
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId)
+  } catch {
+    res.status(404).json({ paid: false, error: 'Checkout session not found.' })
+    return
+  }
+  try {
+    const result = await markOrderPaid(session)
+    if (result.ok) res.json({ paid: true })
+    else res.status(result.status).json({ paid: false, error: result.error })
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ paid: false, error: 'Could not update the order.' })
+  }
+})
+
+// Backup path: Stripe calls this when a payment finishes (needs the Stripe CLI or a
+// public URL, plus STRIPE_WEBHOOK_SECRET).
 app.post('/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
   if (!webhookSecret) {
@@ -183,54 +273,10 @@ app.post('/stripe-webhook', express.raw({ type: 'application/json' }), async (re
     res.json({ received: true })
     return
   }
-  const orderId = session.metadata?.orderId ?? ''
-  if (!ORDER_ID_PATTERN.test(orderId)) {
-    res.status(400).json({ error: 'Session is missing the order number.' })
-    return
-  }
-
-  if (!firebaseConfigured) {
-    res.status(500).json({ error: 'Firebase credentials are not set on the payments server.' })
-    return
-  }
-
   try {
-    // Orders live at users/{uid}/orders/{orderId}; find this one by its id field.
-    // Needs the collection-group index on orders.id (Firestore prints a link to create it).
-    const matches = await firestore().collectionGroup('orders').where('id', '==', orderId).limit(5).get()
-    const docs = matches.docs.filter(doc => doc.ref.parent.parent?.parent.id === 'users')
-    if (docs.length === 0) {
-      // The order is saved before payment starts; a 404 makes Stripe retry later.
-      res.status(404).json({ error: 'Order not found.' })
-      return
-    }
-    if (docs.length > 1) {
-      console.error(`More than one order has id ${orderId}; not marking any as Paid.`)
-      res.status(409).json({ error: 'Order number is not unique.' })
-      return
-    }
-    const snapshot = docs[0]
-    const order = snapshot.data()
-    const expectedCents = Math.round(Number(order.price) * 100)
-    if (session.amount_total !== expectedCents) {
-      console.error(`Stripe amount ${session.amount_total} does not match order ${orderId} total ${expectedCents}.`)
-      res.status(409).json({ error: 'Payment amount does not match the order.' })
-      return
-    }
-    if (order.paymentStatus === 'Paid') {
-      res.json({ received: true })
-      return
-    }
-    const reference =
-      typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? session.id
-    await snapshot.ref.update({
-      paymentStatus: 'Paid',
-      payment: { status: 'Paid', method: 'card', reference },
-      paidAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    })
-    console.log(`Order ${orderId} marked Paid.`)
-    res.json({ received: true })
+    const result = await markOrderPaid(session)
+    if (result.ok) res.json({ received: true })
+    else res.status(result.status).json({ error: result.error })
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: 'Could not update the order.' })

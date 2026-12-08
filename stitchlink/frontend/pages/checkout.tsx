@@ -10,8 +10,8 @@ import type { Address, Order, OrderItem, UserProfile } from '../types'
 import type { CustomerCartItem } from './customer-types'
 import { TEMPORARY_PICKUP_FEE } from './cart'
 import { localDateString } from '../checkout/local-date'
-import { CARD_PAYMENTS_AVAILABLE } from '../checkout/payment'
-import { startCardCheckout } from '../checkout/card-checkout'
+import { CARD_PAYMENTS_AVAILABLE, estimateCardFee } from '../checkout/payment'
+import { confirmCardPayment, startCardCheckout } from '../checkout/card-checkout'
 import { formatAddress } from '../checkout/address'
 import {
   cleanAddress,
@@ -72,6 +72,9 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   const [errors, setErrors] = useState<CheckoutErrors>({})
   const [sameReturnAddress, setSameReturnAddress] = useState(true)
   const [savedAddresses, setSavedAddresses] = useState<{ pickup: Address; return: Address } | null>(null)
+  const [paymentChoice, setPaymentChoice] = useState<'card' | 'pay-at-pickup'>('pay-at-pickup')
+  const [cardSessionId, setCardSessionId] = useState('')
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false)
   const attemptId = useRef<string | null>(null)
   const submissionLock = useRef(false)
 
@@ -79,6 +82,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
   const pickupFee = cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
   const total = subtotal + pickupFee
+  // Estimate only; the payments server works out the real fee when card checkout starts.
+  const cardFee = paymentChoice === 'card' ? estimateCardFee(total) : 0
 
   const nameParts = (profile?.name ?? '').trim().split(' ')
   const defaultFirstName = nameParts[0] ?? ''
@@ -170,6 +175,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
         paymentMethod === 'card'
           ? await startCardCheckout(
               orderId,
+              identity.id,
               cart.map(item => ({
                 serviceId: item.service.id ?? '',
                 garment: item.garment,
@@ -222,6 +228,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
           status: paymentMethod === 'pay-at-pickup' ? 'Pay at pickup' : 'Unpaid',
           method: paymentMethod,
         },
+        ...(cardSession ? { cardFee: cardSession.feeCents / 100 } : {}),
         items: orderItems,
         orderDate: new Date().toISOString(),
       }
@@ -255,7 +262,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
         void notifyOrderByEmail('created', orderId).catch(() => {
           setNotificationError('Your order is saved, but we could not send the confirmation email.')
         })
-      } else if (session.clientSecret) {
+      } else if (session.clientSecret && cardSession) {
+        setCardSessionId(cardSession.sessionId)
         setClientSecret(session.clientSecret)
       } else {
         throw new Error('Stripe did not return a secure checkout session.')
@@ -276,7 +284,9 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
     }
   }
 
-  function completePayment() {
+  async function completePayment() {
+    // Only the payments server can mark the order Paid, after checking with Stripe.
+    setPaymentConfirmed(await confirmCardPayment(cardSessionId))
     setConfirmed(true)
     void notifyOrderByEmail('created', savedOrderId).catch(() => {
       setNotificationError('Your order is saved, but we could not send the confirmation email.')
@@ -287,7 +297,9 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
     return (
       <main className="flow-page">
         <section className="flow-card">
-          <p className="eyebrow">Order received</p>
+          <p className="eyebrow">
+            {savedPaymentMethod === 'card' && paymentConfirmed ? 'Payment received' : 'Order received'}
+          </p>
           <h1>Thank you.</h1>
           <p>
             Your order {savedOrderId} is saved. You can check its status anytime
@@ -296,7 +308,9 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
           <p>
             {savedPaymentMethod === 'pay-at-pickup'
               ? 'Payment is due at pickup. We will contact you to coordinate your Riverside pickup.'
-              : 'Payment processing: your order will show as paid once Stripe confirms the payment. We will contact you to coordinate your Riverside pickup.'}
+              : paymentConfirmed
+                ? 'Your card payment is confirmed. We will contact you to coordinate your Riverside pickup.'
+                : 'Payment processing: your order will show as paid once Stripe confirms the payment. We will contact you to coordinate your Riverside pickup.'}
           </p>
           {savedAddresses && <AddressSummary addresses={savedAddresses} />}
           {notificationError && (
@@ -519,6 +533,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                     name="paymentMethod"
                     value="card"
                     disabled={!CARD_PAYMENTS_AVAILABLE}
+                    checked={paymentChoice === 'card'}
+                    onChange={() => setPaymentChoice('card')}
                   />
                   Pay by card with Stripe{CARD_PAYMENTS_AVAILABLE ? '' : ' (coming soon)'}
                 </label>
@@ -527,7 +543,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                     type="radio"
                     name="paymentMethod"
                     value="pay-at-pickup"
-                    defaultChecked
+                    checked={paymentChoice === 'pay-at-pickup'}
+                    onChange={() => setPaymentChoice('pay-at-pickup')}
                   />
                   Pay at pickup (no card needed)
                 </label>
@@ -557,9 +574,16 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                   <strong>${pickupFee.toFixed(2)}</strong>
                 </div>
 
+                {paymentChoice === 'card' && (
+                  <div className="cart-total">
+                    <span>Card processing fee (2.9% + $0.30, estimated)</span>
+                    <strong>${cardFee.toFixed(2)}</strong>
+                  </div>
+                )}
+
                 <div className="cart-total">
                   <span>Total</span>
-                  <strong>${total.toFixed(2)}</strong>
+                  <strong>${(total + cardFee).toFixed(2)}</strong>
                 </div>
               </div>
 

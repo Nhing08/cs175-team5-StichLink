@@ -6,6 +6,13 @@ export const STRIPE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE
 export const PAYMENTS_API_URL = (process.env.NEXT_PUBLIC_PAYMENTS_API_URL ?? '').replace(/\/+$/, '')
 export const CARD_PAYMENTS_AVAILABLE = Boolean(STRIPE_PUBLISHABLE_KEY && PAYMENTS_API_URL)
 
+// Estimate of the card processing fee (2.9% + 30¢) passed on to card customers.
+// The payments server computes the real amount with the same formula.
+export function estimateCardFee(subtotal: number) {
+  const subtotalCents = Math.round(subtotal * 100)
+  return (Math.ceil((subtotalCents + 30) / (1 - 0.029)) - subtotalCents) / 100
+}
+
 const METHOD_LABELS: Record<PaymentMethod, string> = {
   card: 'Card',
   'pay-at-pickup': 'Pay at pickup',
