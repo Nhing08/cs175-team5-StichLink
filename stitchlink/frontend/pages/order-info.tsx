@@ -4,12 +4,14 @@ import { ORDER_STATUSES, type Order, type Status } from '../types'
 import { STATUS_STEPS, statusIndex } from '../../backend/status'
 import { describePayment } from '../checkout/payment'
 
+type Address = { street?: string; city?: string; postcode?: string }
+
 type OrderInfoPageProps = {
   order: Order
   onBack: () => void
+  // The address saved in the customer's profile, used when the order has none saved.
+  profileAddress?: Address | null
 }
-
-type Address = { street?: string; city?: string; postcode?: string }
 
 // Older orders (and orders without pickup/return) have no address saved,
 // so this accepts undefined and returns '' in that case.
@@ -39,7 +41,7 @@ function formatDate(value: unknown): string {
 
 const money = (n?: number) => `$${Number(n ?? 0).toFixed(2)}`
 
-export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
+export function OrderInfoPage({ order, onBack, profileAddress }: OrderInfoPageProps) {
   const currentStep = statusIndex(order.status)
 
   const contactName = order.contact
@@ -48,8 +50,10 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
   const contactEmail = order.contact?.email ?? order.email ?? '—'
   const contactPhone = order.contact?.phone ?? order.phone ?? '—'
 
-  const pickupAddress = formatAddress(order.pickupAddress)
-  const returnAddress = formatAddress(order.returnAddress)
+  // Use the address saved on the order; if it has none, use the profile address.
+  const fallbackAddress = formatAddress(profileAddress)
+  const pickupAddress = formatAddress(order.pickupAddress) || fallbackAddress
+  const returnAddress = formatAddress(order.returnAddress) || fallbackAddress
 
   // Assumes describePayment(order) returns { method, status }, for example
   // { method: 'Pay at pickup', status: 'Unpaid (due at pickup)' }.
