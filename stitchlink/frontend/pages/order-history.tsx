@@ -81,6 +81,7 @@ export function OrderHistoryPage({ profile, onSignIn, onHome, onProfile }: Order
       <OrderInfoPage
         order={selectedOrder}
         onBack={() => setSelectedId(null)}
+        profileAddress={profile.address}
       />
     )
   }
