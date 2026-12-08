@@ -101,6 +101,8 @@ export type Order = {
   email?: string
   phone?: string
   contact?: OrderContact
+  pickupAddress?: Address
+  returnAddress?: Address
   garment: string
   service: string
   price: number
@@ -112,6 +114,8 @@ export type Order = {
   tracking?: TrackingRecord[]
   paymentStatus?: PaymentStatus
   payment?: PaymentRecord
+  // Card processing fee passed on to the customer (card orders only), in dollars.
+  cardFee?: number
   orderDate?: string
   estimatedReturn?: string
   createdAt?: { toMillis: () => number } | string

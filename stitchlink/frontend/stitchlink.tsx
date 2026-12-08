@@ -7,7 +7,7 @@ import { BrandFooter } from './components/brand-footer'
 import { Workspace } from './pages/workspace'
 import { AuthPage } from './pages/auth'
 import { CustomerExperience } from './pages/customer'
-import { ProfilePage } from './pages/profile'
+import { ProfilePage, type ProfileFocus } from './pages/profile'
 import {
   type AccountResult,
   checkEmailVerification,
@@ -24,7 +24,8 @@ import { firebaseAuth, firebaseConfigured } from '../database/firebase/client'
 import type { UserProfile } from './types'
 import type { CustomerCartItem } from './pages/customer-types'
 
-type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
+type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track' | 'questions'
+
 export default function StitchLinkApp() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null)
@@ -33,6 +34,8 @@ export default function StitchLinkApp() {
   const [authReady, setAuthReady] = useState(!firebaseConfigured)
   const [sessionError, setSessionError] = useState('')
   const [cart, setCart] = useState<CustomerCartItem[]>([])
+  const [navKey, setNavKey] = useState(0)
+  const [profileFocus, setProfileFocus] = useState<ProfileFocus | null>(null)
 
   const applyAccount = useCallback((account: AccountResult) => {
     if (account.status === 'unverified') {
@@ -114,6 +117,15 @@ export default function StitchLinkApp() {
   function handleNavigate(nextView: View) {
     setView(nextView)
     setShowAuth(false)
+    setProfileFocus(null)
+    setNavKey(current => current + 1)
+  }
+
+  function handleNotifications() {
+    setView('profile')
+    setShowAuth(false)
+    setProfileFocus({ section: 'notifications', id: Date.now() })
+    setNavKey(current => current + 1)
   }
 
   if (!authReady) {
@@ -131,7 +143,7 @@ export default function StitchLinkApp() {
   const showAuthPage = Boolean(pendingVerificationEmail) || showAuth
 
   const customerExternalView =
-    view === 'home' || view === 'cart' || view === 'track'
+    view === 'home' || view === 'cart' || view === 'track' || view === 'questions'
       ? view
       : view === 'orders'
         ? 'history'
@@ -147,7 +159,8 @@ export default function StitchLinkApp() {
         onNavigate={handleNavigate}
         onLogout={handleLogout}
         onSignIn={() => setShowAuth(true)}
-        onCart={() => handleNavigate('cart')}
+        onCart={() => handleNavigate(isStaff ? 'create' : 'cart')}
+        onNotifications={handleNotifications}
       />
 
       {isStaff ? (
@@ -160,7 +173,7 @@ export default function StitchLinkApp() {
         ) : (
           <Workspace
             view={
-              view === 'home' || view === 'cart' || view === 'track'
+              view === 'home' || view === 'cart' || view === 'track' || view === 'questions'
                 ? 'dashboard'
                 : view
             }
@@ -186,6 +199,7 @@ export default function StitchLinkApp() {
           profile={profile}
           onProfileUpdated={setProfile}
           onViewOrders={() => setView('orders')}
+          focus={profileFocus}
         />
       ) : (
         <CustomerExperience
@@ -197,6 +211,7 @@ export default function StitchLinkApp() {
           profile={registeredProfile}
           showHistory={view === 'orders'}
           externalView={customerExternalView}
+          navKey={navKey}
         />
       )}
 

@@ -488,7 +488,9 @@ a {
   }
 
   .header-cart-button {
-    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 
   .header-cart-button svg {
@@ -2273,9 +2275,10 @@ td strong {
 
 .section-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   margin-bottom: 14px;
+  gap: 16px;
 }
 
 .section-heading h2,
@@ -3192,7 +3195,7 @@ body:has(.flow-page, .customer-home)
   border-color: #ebc5bf;
 }
 
-status-cancelled {
+.status-cancelled {
   color: #45413d;
   background: #e6e3e0;
   border-color: #cbc6c1;
@@ -3839,6 +3842,7 @@ status-cancelled {
   margin-top: 32px;
   padding-top: 28px;
   border-top: 1px solid #e9dfda;
+  scroll-margin-top: 104px;
 }
 
 .profile-section h2 {
@@ -4093,8 +4097,9 @@ status-cancelled {
 
 .photo-upload-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  align-content: start;
   gap: 12px;
 }
 
@@ -4484,6 +4489,14 @@ status-cancelled {
   }
 }
 
+.order-card-section {
+  background: #fffdfb;
+  border-radius: 28px;
+  border: 1px solid rgba(186, 154, 136, 0.28);
+  padding: clamp(24px, 4vw, 42px);
+  box-shadow: 0 4px 20px rgba(51, 31, 15, 0.04);
+}
+
 nextjs-portal {
   display: none !important;
 }
@@ -4868,4 +4881,41 @@ nextjs-portal {
 
 .notice-item small {
   color: #73665e;
+}
+
+.field-error {
+  color: #9b4545;
+  font-size: 13px;
+}
+
+.flow-card input[aria-invalid='true'] {
+  border-color: #c26a6a;
+}
+
+.address-fieldset {
+  margin: 20px 0;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.address-fieldset[hidden] {
+  display: none;
+}
+
+.address-fieldset legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.flow-card .checkbox-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow-card .checkbox-row input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
 }

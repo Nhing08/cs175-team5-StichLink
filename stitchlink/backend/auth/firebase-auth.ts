@@ -219,9 +219,21 @@ export async function continueAsGuest(): Promise<AccountResult> {
   return resolveAccount(user)
 }
 
+async function signInGuest(auth: NonNullable<typeof firebaseAuth>) {
+  try {
+    return (await signInAnonymously(auth)).user
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
+    if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+      throw new Error('Guest checkout is unavailable: Anonymous sign-in is not enabled in Firebase Authentication.')
+    }
+    throw error
+  }
+}
+
 export async function ensureCustomerIdentity(): Promise<UserProfile> {
   const { auth } = requireFirebase()
-  const user = auth.currentUser ?? (await signInAnonymously(auth)).user
+  const user = auth.currentUser ?? (await signInGuest(auth))
   const account = await resolveAccount(user)
   if (account.status === 'unverified') {
     throw new Error('Verify your email before continuing.')

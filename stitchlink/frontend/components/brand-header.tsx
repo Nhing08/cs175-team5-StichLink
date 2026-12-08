@@ -2,8 +2,10 @@
 
 import { useState } from 'react'
 import { OrderNoticesBell } from './order-notices'
+import Link from 'next/link'
 
-type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track'
+type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track' | 'questions'
+
 
 type HeaderProps = {
   signedIn: boolean
@@ -61,6 +63,7 @@ export function BrandHeader({
           <img src="../stitchlink.png" alt="" />
           <span aria-hidden="true">StitchLink</span>
         </button>
+
         <div className="header-actions">
           {role !== 'staff' && signedIn && userId && (
             <OrderNoticesBell
@@ -72,6 +75,14 @@ export function BrandHeader({
               }}
             />
           )}
+
+          <button
+            className="header-icon-button"
+            onClick={() => navigate('questions')}
+          >
+            Start an order
+          </button>
+
           {role !== 'staff' && <button className="header-icon-button header-cart-button"
             aria-label={`Open cart, ${cartCount} orders`}
             onClick={openCart}

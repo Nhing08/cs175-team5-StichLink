@@ -38,8 +38,8 @@ export function PhotoUpload({ label, description, photo, onPhotoChange, required
     }
   }
 
-  return <div className="photo-upload-field">
-    <label className="photo-upload-label">
+  return <div className="photo-upload-field"  style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%' }}>
+    <label className="photo-upload-label" style={{ flex: 1, minHeight: '150px' }}>
       <span>{label}{required ? ' *' : ''}</span>
       <small>{description}</small>
       <input
@@ -53,7 +53,7 @@ export function PhotoUpload({ label, description, photo, onPhotoChange, required
       {compressing && <small role="status">Compressing photo…</small>}
     </label>
     {photo && <div className="photo-upload-result">
-      <img className="photo-upload-preview" src={photoDataUrl(photo)} alt={`${label} preview`} />
+      <img className="photo-upload-preview" src={photoDataUrl(photo)} alt={`${label} preview`} style={{ width: '100%', height: '140px' }} />
       <small>Compressed to {formatKb(photo.bytes)}</small>
       <div className="photo-upload-actions">
         <button type="button" onClick={() => inputRef.current?.click()}>Replace</button>
