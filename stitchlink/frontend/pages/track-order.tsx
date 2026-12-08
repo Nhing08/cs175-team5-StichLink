@@ -6,6 +6,7 @@ import { STATUS_STEPS, statusIndex } from '../../backend/status'
 import { getCustomerOrder, getPublicTrackingOrder, type PublicTrackingOrder } from '../../database/repositories/orders'
 import { OrderPhotoGallery } from '../components/order-photos'
 import type { Status } from '../types'
+import { ArrowLeft } from 'lucide-react'
 
 type TrackOrderPageProps = {
   orderCode: string
@@ -13,6 +14,7 @@ type TrackOrderPageProps = {
   autoLookup?: boolean
   // Signed-in (non-guest) customer id. Photos are private, so they are only shown to the order's owner.
   viewerId?: string
+  onBackHome?: () => void
 }
 
 // Fields the spec wants that the lookup may not return yet.
@@ -47,6 +49,7 @@ export function TrackOrderPage({
   setOrderCode,
   autoLookup = false,
   viewerId,
+  onBackHome,
 }: TrackOrderPageProps) {
   const [submittedOrderCode, setSubmittedOrderCode] = useState(() =>
     autoLookup ? orderCode.trim().toUpperCase() : ''
@@ -94,6 +97,12 @@ export function TrackOrderPage({
   return (
     <main className="flow-page">
       <section className="flow-card">
+        {onBackHome && (
+          <button className="back-button" type="button" onClick={onBackHome}>
+            <ArrowLeft aria-hidden="true" size={18} />
+            Back to Home
+          </button>
+        )}
         <p className="eyebrow">Private order tracking</p>
         <h1>Track your order</h1>
 

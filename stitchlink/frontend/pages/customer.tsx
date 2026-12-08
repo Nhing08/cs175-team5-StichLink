@@ -155,12 +155,13 @@ export function CustomerExperience({
         setOrderCode={setOrderCode}
         autoLookup={trackFromLink}
         viewerId={profile?.id}
+        onBackHome={() => setView('home')}
       />
     )
   }
 
   if (view === 'history') {
-    return <OrderHistoryPage profile={profile} onSignIn={onSignIn} />
+    return <OrderHistoryPage profile={profile} onSignIn={onSignIn} onBackHome={() => setView('home')} />
   }
 
   return (

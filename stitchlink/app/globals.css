@@ -4919,3 +4919,101 @@ nextjs-portal {
   min-height: 0;
   margin: 0;
 }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.order-controls {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+
+}
+.order-controls-search input,
+.order-controls-selects select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--taupe);
+  border-radius: 0.6rem;
+  background: var(--white);
+  color: var(--brown);
+  font: inherit;
+}
+
+.order-controls-selects {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.order-controls-selects label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--brown);
+}
+
+.order-controls-count {margin: 0; font-size: 0.85rem; color: var(--brown); opacity: 0.8; }
+
+.order-row {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 0.9fr) auto;
+  gap: 0.75rem; align-items: center; width: 100%; text-align: left;
+  padding: 0.85rem 1rem; border: 1px solid var(--taupe); border-radius: 0.8rem;
+  background: var(--white); color: var(--brown); font: inherit; cursor: pointer;
+}
+.order-row:hover { background: var(--paper); }
+.order-row.selected { border-color: var(--brown); background: var(--paper); }
+.order-row-who, .order-row-placed, .order-row-total { display: grid; gap: 0.15rem; min-width: 0; }
+.order-row-email, .order-row-id { font-size: 0.8rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-row-placed { font-size: 0.85rem; }
+.order-row-total { justify-items: start; }
+
+.payment-pill { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid currentColor; }
+.payment-paid { color: #1f6b3a; background: #e6f4ea; }
+.payment-unpaid { color: #8a5a00; background: #fff4d6; }
+.payment-refunded { color: #555; background: #eee; }
+
+.print-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.danger-zone { margin-top: 1.5rem; padding: 1rem; border: 1px solid #b3261e; border-radius: 0.8rem; background: #fff7f6; }
+.danger-zone h3 { margin: 0 0 0.25rem; color: #b3261e; }
+.danger-zone p { margin: 0 0 0.75rem; }
+.danger-button { padding: 0.6rem 1rem; border: 0; border-radius: 0.6rem; background: #b3261e; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.danger-button:disabled { opacity: 0.6; cursor: not-allowed; }
+.order-action-button { padding: 0.6rem 1rem; border: 1px solid var(--taupe); border-radius: 0.6rem; background: var(--white); color: var(--brown); font: inherit; cursor: pointer; }
+
+.confirm-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: rgba(51, 31, 15, 0.5); }
+.confirm-dialog { width: min(28rem, 100%); padding: 1.25rem; border-radius: 1rem; background: var(--cream); color: var(--brown); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
+.confirm-dialog h2 { margin: 0 0 0.5rem; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+
+@media (max-width: 720px) {
+  .order-controls-selects { grid-template-columns: 1fr; }
+  .order-row { grid-template-columns: 1fr 1fr; }
+  .order-row-who { grid-column: 1 / -1; }
+  .confirm-actions { flex-direction: column-reverse; }
+  .confirm-actions button { width: 100%; }
+}
+
+.order-controls-selects.two-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.order-controls-count .text-button { display: inline; margin: 0; padding: 0; }
+.order-group-note { margin: 0 0 0.75rem; color: var(--brown); }
+.order-group-note .text-button { display: inline; margin: 0; padding: 0; }
+
+@media (min-width: 761px) {
+  .orders-layout { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
+}
+.order-list .order-row { grid-template-columns: minmax(0, 1fr) auto; }
+.order-list .order-row-who,
+.order-list .order-row-status { grid-column: 1 / -1; }
+
+.order-table td small { color: var(--muted, #73665e); }
+.order-print-spacing { margin: 0 0 1rem; }
+.order-details > .print-actions { margin-bottom: 1rem; }

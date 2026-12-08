@@ -6,17 +6,26 @@ import { listOrders } from '../../database/repositories/orders'
 import { sortNewestFirst } from '../order-filters'
 import type { Order, UserProfile } from '../types'
 import { OrderInfoPage } from './order-info'
+import { ArrowLeft } from 'lucide-react'
 
 type OrderHistoryPageProps = {
   profile: UserProfile | null
   onSignIn: () => void
+  onBackHome?: () => void
 }
 
 function isCompleted(order: Order) {
   return String(order.status).toLowerCase() === 'completed'
 }
 
-export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
+export function OrderHistoryPage({ profile, onSignIn, onBackHome }: OrderHistoryPageProps) {
+  const backHome = onBackHome && (
+    <button className="back-button" type="button" onClick={onBackHome}>
+      <ArrowLeft aria-hidden="true" size={18} />
+      Back to Home
+    </button>
+  )
+  
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const {
@@ -35,6 +44,7 @@ export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
     return (
       <main className="flow-page">
         <section className="flow-card">
+          {backHome}
           <p className="eyebrow">Your account</p>
           <h1>Order history</h1>
           <p>Continue as a guest or sign in to view saved orders and track their status.</p>
@@ -58,6 +68,7 @@ export function OrderHistoryPage({ profile, onSignIn }: OrderHistoryPageProps) {
   return (
     <main className="flow-page">
       <section className="flow-card">
+        {backHome}
         <p className="eyebrow">Your account</p>
         <h1>Order history</h1>
 

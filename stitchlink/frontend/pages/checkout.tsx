@@ -576,7 +576,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
 
                 {paymentChoice === 'card' && (
                   <div className="cart-total">
-                    <span>Card processing fee (2.9% + $0.30, estimated)</span>
+                    <span>Card processing fee (2.9% + $0.30)</span>
                     <strong>${cardFee.toFixed(2)}</strong>
                   </div>
                 )}
