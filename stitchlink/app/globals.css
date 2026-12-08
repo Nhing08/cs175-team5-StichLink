@@ -2391,7 +2391,10 @@ td strong {
 }
 
 .detail-columns select,
+.detail-columns input,
+.detail-columns textarea,
 .settings-form input {
+  width: 100%;
   min-height: 48px;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -4742,4 +4745,127 @@ nextjs-portal {
 .recent-orders .section-heading .text-button {
   margin: 0;
   flex-shrink: 0;
+}
+
+.questionnaire-card,
+.order-edit-form {
+  grid-column: 1 / -1;
+}
+
+.questionnaire-list {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.questionnaire-list h4 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.questionnaire-list p {
+  margin: 0 0 4px;
+}
+
+.order-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.order-delete-button {
+  background: #fff;
+  color: #8d3030;
+  border: 1px solid #e3c4c4;
+}
+
+.button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.notice-bell {
+  position: relative;
+}
+
+.notice-bell-button {
+  position: relative;
+}
+
+.notice-bell-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.notice-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  border: 0;
+  background: transparent;
+}
+
+.notice-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 26;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(420px, 70vh);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid #e4dacf;
+  background: #fffefc;
+  color: #331f0f;
+  box-shadow: 0 16px 35px rgba(51, 31, 15, 0.18);
+  text-align: left;
+}
+
+.notice-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notice-panel h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.notice-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: #f7f1ec;
+  color: inherit;
+  text-align: left;
+  font-size: 15px;
+}
+
+.notice-item.unread {
+  background: #f3e2da;
+}
+
+.notice-item small {
+  color: #73665e;
 }

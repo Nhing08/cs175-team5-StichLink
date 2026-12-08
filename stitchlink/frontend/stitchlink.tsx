@@ -142,12 +142,12 @@ export default function StitchLinkApp() {
       <BrandHeader signedIn={signedIn}
         role={profile?.role}
         isGuest={profile?.isGuest}
+        userId={profile?.id}
         cartCount={cart.length}
         onNavigate={handleNavigate}
         onLogout={handleLogout}
         onSignIn={() => setShowAuth(true)}
-        onCart={() => handleNavigate(isStaff ? 'create' : 'cart')}
-        onNotifications={() => handleNavigate('profile')}
+        onCart={() => handleNavigate('cart')}
       />
 
       {isStaff ? (

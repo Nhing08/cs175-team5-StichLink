@@ -169,22 +169,7 @@ export async function updateOrderStatus(ownerId: string, orderId: string, status
     await batch.commit()
 }
 
-export async function createStaffOrder(ownerId: string, orderId: string, order: Omit<Order, 'id' | 'ownerId' | 'customerId'>) {
-    const db = requireDb()
-    const batch = writeBatch(db)
-    batch.set(doc(db, 'users', ownerId, 'orders', orderId), {
-        ...order,
-        id: orderId,
-        ownerId,
-        customerId: ownerId,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-    })
-    batch.set(doc(db, 'publicTracking', orderId), toPublicTrackingOrder(order, orderId))
-    await batch.commit()
-}
-
-export async function updateOrderDetails(ownerId: string, orderId: string, changes: Partial<Pick<Order, 'customer' | 'email' | 'phone' | 'notes' | 'price' | 'pickup'>>) {
+export async function updateOrderDetails(ownerId: string, orderId: string, changes: Partial<Pick<Order, 'customer' | 'email' | 'phone' | 'notes' | 'price' | 'pickup' | 'pickupWindow'>>) {
     const db = requireDb()
     const orderRef = doc(db, 'users', ownerId, 'orders', orderId)
     await setDoc(orderRef, {
@@ -201,7 +186,11 @@ export async function updateOrderDetails(ownerId: string, orderId: string, chang
 }
 
 export async function removeOrder(ownerId: string, orderId: string) {
-    await deleteDoc(doc(requireDb(), 'users', ownerId, 'orders', orderId))
+    const db = requireDb()
+    const batch = writeBatch(db)
+    batch.delete(doc(db, 'users', ownerId, 'orders', orderId))
+    batch.delete(doc(db, 'publicTracking', orderId))
+    await batch.commit()
 }
 
 export async function addService(shopId: string, service: Service) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import useSWR from 'swr'
-import { pricingDisclaimer, sampleServices } from '../../backend/data/sample'
+import { sampleServices } from '../../backend/data/sample'
 import { listRecentOrders } from '../../database/repositories/orders'
 import type { UserProfile } from '../types'
 import { CartPage } from './cart'
@@ -190,19 +190,14 @@ export function CustomerExperience({
             >
               <span>{service.name}</span>
               <strong>
-                {service.id === 'button' || service.id === 'button-store'
-                  ? `Starting at ${service.price} / button`
+                {service.id === 'button-byo' || service.id === 'button-shop'
+                  ? `${service.price} / button`
                   : service.price}
               </strong>
               <small>{service.turnaround}</small>
             </button>
           ))}
         </div>
-
-        <p className="pricing-note">
-          <strong>Starting prices; custom work welcome for assessment.</strong>
-          {pricingDisclaimer}
-        </p>
       </section>
 
       <section className="recent-orders">

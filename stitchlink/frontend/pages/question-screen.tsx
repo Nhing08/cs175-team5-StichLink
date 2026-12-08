@@ -76,12 +76,6 @@ export function QuestionScreen({
         </h1>
         <p>{service.turnaround} · Riverside pickup and return</p>
 
-        <p className="question-pricing-note">
-          Starting prices cover straightforward work on standard, unlined
-          fabrics. Formalwear and complex repairs can be submitted for
-          assessment; the final quote is confirmed before work begins.
-        </p>
-
         <form onSubmit={submit}>
           <label>
             What type of clothing?
