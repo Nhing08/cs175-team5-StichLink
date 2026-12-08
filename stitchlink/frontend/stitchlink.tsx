@@ -160,7 +160,6 @@ export default function StitchLinkApp() {
         onLogout={handleLogout}
         onSignIn={() => setShowAuth(true)}
         onCart={() => handleNavigate(isStaff ? 'create' : 'cart')}
-        onNotifications={handleNotifications}
       />
 
       {isStaff ? (
