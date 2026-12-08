@@ -2,8 +2,9 @@
 
 import { ArrowLeft } from 'lucide-react'
 import type { CustomerCartItem } from './customer-types'
+import { taxCents } from '../../backend/data/pricing'
 
-export const TEMPORARY_PICKUP_FEE = 10
+export const PICKUP_FEE_CENTS = 10
 
 type CartPageProps = {
   cart: CustomerCartItem[]
@@ -26,8 +27,9 @@ export function CartPage({
   onEdit,
 }: CartPageProps) {
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
-  const pickupFee = cart.length > 1 ? 0 : cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
-  const total = subtotal + pickupFee
+  const pickupFee = cart.length > 1 ? 0 : cart.length === 1 ? PICKUP_FEE_CENTS : 0
+  const tax = taxCents(Math.round((subtotal + pickupFee) * 100)) / 100
+  const total = subtotal + pickupFee + tax
 
     const cardStyle: React.CSSProperties = {
     padding: '32px 28px',
@@ -143,6 +145,11 @@ return (
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#634d3f', fontSize: '15px' }}>
                   <span>Pickup & delivery</span>
                   <strong>${pickupFee.toFixed(2)}</strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#634d3f', fontSize: '15px' }}>
+                  <span>Sales tax (7.75%)</span>
+                  <strong>${tax.toFixed(2)}</strong>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#331f0f', fontSize: '18px', fontWeight: 600, borderTop: '1px solid rgba(186, 154, 136, 0.2)', paddingTop: '10px' }}>

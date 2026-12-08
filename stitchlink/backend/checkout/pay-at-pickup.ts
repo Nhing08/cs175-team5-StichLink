@@ -1,6 +1,6 @@
 import { sampleServices } from '../data/sample'
 
-export const PICKUP_FEE_CENTS = 500
+export const PICKUP_FEE_CENTS = 1000
 
 export const ALLOWED_GARMENTS = new Set([
   'Blouse',

@@ -8,8 +8,9 @@ import { createCustomerOrder } from '../../database/repositories/orders'
 import { OrderPhotoGallery } from '../components/order-photos'
 import type { Address, Order, OrderItem, UserProfile } from '../types'
 import type { CustomerCartItem } from './customer-types'
-import { TEMPORARY_PICKUP_FEE } from './cart'
+import { PICKUP_FEE_CENTS } from './cart'
 import { localDateString } from '../checkout/local-date'
+import { taxCents } from '../../backend/data/pricing'
 import { CARD_PAYMENTS_AVAILABLE, estimateCardFee } from '../checkout/payment'
 import { confirmCardPayment, startCardCheckout } from '../checkout/card-checkout'
 import { formatAddress } from '../checkout/address'
@@ -80,8 +81,9 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
 
   const today = localDateString()
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
-  const pickupFee = cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
-  const total = subtotal + pickupFee
+  const pickupFee = cart.length === 1 ? PICKUP_FEE_CENTS : 0
+  const tax = taxCents(Math.round((subtotal + pickupFee) * 100)) / 100
+  const total = subtotal + pickupFee + tax
   // Estimate only; the payments server works out the real fee when card checkout starts.
   const cardFee = paymentChoice === 'card' ? estimateCardFee(total) : 0
 
@@ -572,6 +574,11 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                     {cart.length > 1 ? '(waived)' : '(temporary fee)'}
                   </span>
                   <strong>${pickupFee.toFixed(2)}</strong>
+                </div>
+
+                <div className="cart-total">
+                  <span>Sales tax (7.75%)</span>
+                  <strong>${tax.toFixed(2)}</strong>
                 </div>
 
                 {paymentChoice === 'card' && (

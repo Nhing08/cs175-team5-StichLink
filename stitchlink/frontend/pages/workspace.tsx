@@ -359,6 +359,22 @@ function Orders({
   )
 }
 
+// Same flat fee the Stripe server charges on one-item card orders (PICKUP_FEE_CENTS in
+// payments-server/server.ts), in dollars.
+const CARD_PICKUP_FEE = 10
+
+function splitCardFee(
+  itemsSubtotal: number,
+  itemCount: number,
+  total: number
+): { pickup: number; fee: number } | null {
+  const pickup = itemCount === 1 ? CARD_PICKUP_FEE : 0
+  const subtotalCents = Math.round((itemsSubtotal + pickup) * 100)
+  const feeCents = Math.ceil((subtotalCents + 30) / (1 - 0.029)) - subtotalCents
+  if (subtotalCents + feeCents !== Math.round(total * 100)) return null
+  return { pickup, fee: feeCents / 100 }
+}
+
 function OrderDetails({
   order,
   onBack,
@@ -377,8 +393,18 @@ function OrderDetails({
   const nextStatus = workflowStatuses[currentStep + 1]
   const previousStatus = workflowStatuses[currentStep - 1]
   const priceAmount = Number(order.price) || 0
-  const itemsSubtotal = (order.items ?? []).reduce((sum, item) => sum + Number(item.price ?? 0), 0)
-  const pickupFee = order.items?.length ? Math.max(0, priceAmount - itemsSubtotal) : 0
+  const itemsSubtotal = (order.items ?? []).reduce(
+    (sum, item) => sum + Number(item.price ?? 0) * (item.quantity ?? 1),
+    0
+  )
+  const feesAmount = order.items?.length ? Math.max(0, priceAmount - itemsSubtotal) : 0
+  const cardSplit =
+    order.payment?.method === 'card' ? splitCardFee(itemsSubtotal, order.items?.length ?? 0, priceAmount) : null
+  const pickupFee = cardSplit ? cardSplit.pickup : feesAmount
+  const feesLabel = order.payment?.method === 'card' ? 'Pickup, return and card fees' : 'Pickup and return fee'
+  const taxableAmount = itemsSubtotal + pickupFee
+  const taxAmount = taxableAmount * 0.0775
+  const totalAmount = priceAmount + taxAmount
   const placed = formatPlaced(order)
   const checkoutPhone = getCheckoutPhone(order)
   const [pickup, setPickup] = useState(toDateInput(order.pickupWindow?.date ?? order.pickup))
@@ -526,21 +552,46 @@ function OrderDetails({
 
         <section className="detail-card order-summary-card">
           <h3>Order summary</h3>
-          {pickupFee > 0 && (
+          {feesAmount > 0.005 ? (
             <>
               <p>
                 <span>Items</span>
-                <strong>{money(itemsSubtotal)}</strong>
+                <strong>${itemsSubtotal.toFixed(2)}</strong>
               </p>
-              <p>
-                <span>Pickup and return fee</span>
-                <strong>{money(pickupFee)}</strong>
-              </p>
+              {cardSplit ? (
+                <>
+                  {pickupFee > 0.005 && (
+                    <p>
+                      <span>Pickup and return fee</span>
+                      <strong>${pickupFee.toFixed(2)}</strong>
+                    </p>
+                  )}
+                  <p>
+                    <span>Card processing fee</span>
+                    <strong>${cardSplit.fee.toFixed(2)}</strong>
+                  </p>
+                </>
+              ) : (
+                <p>
+                  <span>{feesLabel}</span>
+                  <strong>${feesAmount.toFixed(2)}</strong>
+                </p>
+              )}
             </>
+          ) : (
+            <p>
+              <span>Subtotal</span>
+              <strong>${priceAmount.toFixed(2)}</strong>
+            </p>
           )}
+          <p>
+            <span>Tax</span>
+            <strong>${taxAmount.toFixed(2)}</strong>
+          </p>
+
           <p className="order-total">
             <span>Total</span>
-            <strong>{money(priceAmount)}</strong>
+            <strong>${totalAmount.toFixed(2)}</strong>
           </p>
           <p>
             <span>Payment method</span>

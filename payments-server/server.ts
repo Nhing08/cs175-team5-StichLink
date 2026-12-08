@@ -11,6 +11,7 @@ import Stripe from 'stripe'
 import { cert, applicationDefault, initializeApp, type App } from 'firebase-admin/app'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { sampleServices } from '../stitchlink/backend/data/sample'
+import { taxCents } from '../stitchlink/backend/data/pricing'
 
 const PORT = Number(process.env.PORT ?? 4242)
 // Same rule as the cart page (TEMPORARY_PICKUP_FEE in stitchlink/frontend/pages/cart.tsx):
@@ -76,7 +77,7 @@ type CheckoutItemInput = {
   quantity?: unknown
 }
 
-class InputError extends Error {}
+class InputError extends Error { }
 
 // Prices come from the shared service list, never from the browser.
 function priceItems(items: unknown) {
@@ -133,12 +134,14 @@ app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req
         price_data: { currency: 'usd', unit_amount: pickupFeeCents, product_data: { name: 'Riverside pickup and return' } },
       })
     }
+
     const subtotalCents = priced.reduce((sum, item) => sum + item.unitAmount * item.quantity, pickupFeeCents)
-    const feeCents = cardFeeCents(subtotalCents)
+    const salesTaxCents = taxCents(subtotalCents)
     lineItems.push({
       quantity: 1,
-      price_data: { currency: 'usd', unit_amount: feeCents, product_data: { name: 'Card processing fee' } },
+      price_data: { currency: 'usd', unit_amount: salesTaxCents, product_data: { name: 'Sales tax (7.75%)' } },
     })
+    const feeCents = cardFeeCents(subtotalCents + salesTaxCents)
 
     const customerEmail =
       typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? email.trim().toLowerCase() : undefined
