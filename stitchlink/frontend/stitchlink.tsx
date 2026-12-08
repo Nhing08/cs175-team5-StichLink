@@ -154,12 +154,12 @@ export default function StitchLinkApp() {
       <BrandHeader signedIn={signedIn}
         role={profile?.role}
         isGuest={profile?.isGuest}
+        userId={profile?.id}
         cartCount={cart.length}
         onNavigate={handleNavigate}
         onLogout={handleLogout}
         onSignIn={() => setShowAuth(true)}
         onCart={() => handleNavigate(isStaff ? 'create' : 'cart')}
-        onNotifications={handleNotifications}
       />
 
       {isStaff ? (
@@ -205,6 +205,7 @@ export default function StitchLinkApp() {
           cart={cart}
           setCart={setCart}
           onSignIn={() => setShowAuth(true)}
+          onViewOrders={() => setView('orders')}
           signedIn={signedIn}
           profile={registeredProfile}
           showHistory={view === 'orders'}

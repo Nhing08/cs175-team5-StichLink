@@ -173,8 +173,28 @@ export async function updateOrderStatus(ownerId: string, orderId: string, status
     await batch.commit()
 }
 
+export async function updateOrderDetails(ownerId: string, orderId: string, changes: Partial<Pick<Order, 'customer' | 'email' | 'phone' | 'notes' | 'price' | 'pickup' | 'pickupWindow'>>) {
+    const db = requireDb()
+    const orderRef = doc(db, 'users', ownerId, 'orders', orderId)
+    await setDoc(orderRef, {
+        ...changes,
+        updatedAt: serverTimestamp(),
+    }, { merge: true })
+
+    if (changes.pickup !== undefined) {
+        await setDoc(doc(db, 'publicTracking', orderId), {
+            pickup: changes.pickup,
+            updatedAt: serverTimestamp(),
+        }, { merge: true })
+    }
+}
+
 export async function removeOrder(ownerId: string, orderId: string) {
-    await deleteDoc(doc(requireDb(), 'users', ownerId, 'orders', orderId))
+    const db = requireDb()
+    const batch = writeBatch(db)
+    batch.delete(doc(db, 'users', ownerId, 'orders', orderId))
+    batch.delete(doc(db, 'publicTracking', orderId))
+    await batch.commit()
 }
 
 export async function addService(shopId: string, service: Service) {
