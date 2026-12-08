@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import useSWR from 'swr'
-import { pricingDisclaimer, sampleServices } from '../../backend/data/sample'
+import { sampleServices } from '../../backend/data/sample'
 import { listRecentOrders } from '../../database/repositories/orders'
 import type { UserProfile } from '../types'
 import { CartPage } from './cart'
@@ -25,6 +25,7 @@ type CustomerExperienceProps = {
   setCart: Dispatch<SetStateAction<CustomerCartItem[]>>
   // Goes to the Profile page. Handled by the parent, same as the header's Profile button.
   onProfile?: () => void
+  onViewOrders: () => void
 }
 
 export function CustomerExperience({
@@ -37,6 +38,7 @@ export function CustomerExperience({
   cart,
   setCart,
   onProfile,
+  onViewOrders,
 }: CustomerExperienceProps) {
   const [view, setView] = useState<CustomerView>(
     externalView ?? (showHistory ? 'history' : 'home')
@@ -230,19 +232,14 @@ export function CustomerExperience({
             >
               <span>{service.name}</span>
               <strong>
-                {service.id === 'button' || service.id === 'button-store'
-                  ? `Starting at ${service.price} / button`
+                {service.id === 'button-byo' || service.id === 'button-shop'
+                  ? `${service.price} / button`
                   : service.price}
               </strong>
               <small>{service.turnaround}</small>
             </button>
           ))}
         </div>
-
-        <p className="pricing-note">
-          <strong>Starting prices; custom work welcome for assessment.</strong>
-          {pricingDisclaimer}
-        </p>
       </section>
 
       <section className="recent-orders">
@@ -266,19 +263,24 @@ export function CustomerExperience({
             </p>
           ) : recentOrders.length ? (
             recentOrders.map(order => (
-              <article className="recent-order-card" key={order.id}>
+              <button
+                className="recent-order-card"
+                type="button"
+                key={order.id}
+                onClick={onViewOrders}
+              >
                 <div>
                   <strong>{order.id}</strong>
                   <span>{order.service}</span>
                 </div>
                 <span className="status-pill">{order.status}</span>
-              </article>
+              </button>
             ))
-          ) : (
-            <p>
-              No orders yet. Orders from this signed-in or guest session will appear here.
-            </p>
-          )
+           ) : (
+              <p>
+                No orders yet. Orders from this signed-in or guest session will appear here.
+              </p>
+            )
         ) : (
           <>
             <p>

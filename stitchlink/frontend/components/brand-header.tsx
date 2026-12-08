@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { OrderNoticesBell } from './order-notices'
 import Link from 'next/link'
 
 type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings' | 'home' | 'cart' | 'track' | 'questions'
@@ -10,37 +11,40 @@ type HeaderProps = {
   signedIn: boolean
   role?: 'customer' | 'staff'
   isGuest?: boolean
+  userId?: string
   cartCount: number
   onNavigate: (view: View) => void
   onLogout: () => void
   onSignIn: () => void
   onCart: () => void
-  onNotifications: () => void
 }
 
 export function BrandHeader({
   signedIn,
   role,
   isGuest,
+  userId,
   cartCount,
   onNavigate,
   onLogout,
   onSignIn,
   onCart,
-  onNotifications
 }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [noticesOpen, setNoticesOpen] = useState(false)
   const navigate = (view: View) => {
     setMenuOpen(false)
+    setNoticesOpen(false)
     onNavigate(view)
   }
   const openCart = () => {
     setMenuOpen(false)
+    setNoticesOpen(false)
     onCart()
   }
   const openNotifications = () => {
     setMenuOpen(false)
-    onNotifications()
+    setNoticesOpen(true)
   }
   const logout = () => {
     setMenuOpen(false)
@@ -61,6 +65,16 @@ export function BrandHeader({
         </button>
 
         <div className="header-actions">
+          {role !== 'staff' && signedIn && userId && (
+            <OrderNoticesBell
+              userId={userId}
+              open={noticesOpen}
+              onOpenChange={open => {
+                setNoticesOpen(open)
+                if (open) setMenuOpen(false)
+              }}
+            />
+          )}
 
           <button
             className="header-icon-button"
@@ -97,7 +111,10 @@ export function BrandHeader({
               ? 'Close menu'
               : 'Open menu'
             }
-            onClick={() => setMenuOpen(!menuOpen)}
+            onClick={() => {
+              setMenuOpen(!menuOpen)
+              setNoticesOpen(false)
+            }}
           >
             <span /><span /><span />
           </button>
@@ -116,9 +133,9 @@ export function BrandHeader({
           <button onClick={() => navigate('track')}>Track an Order</button>
           {signedIn && <>
             <button onClick={() => navigate('orders')}>Order History</button>
+            <button onClick={openNotifications}>Notifications</button>
             {!isGuest && <>
               <button onClick={() => navigate('profile')}>Profile</button>
-              <button onClick={openNotifications}>Notifications</button>
               <button onClick={logout}>Sign out</button>
             </>}
           </>}

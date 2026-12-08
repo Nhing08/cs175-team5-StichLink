@@ -47,6 +47,28 @@ service cloud.firestore {
           && request.resource.data.customerId == resource.data.customerId;
         allow delete: if isStaff();
       }
+
+      match /notifications/{noticeId} {
+        allow read: if verifiedAccount() && request.auth.uid == userId;
+        allow create: if isStaff()
+          && request.resource.data.keys().hasOnly(['orderId', 'title', 'message', 'read', 'createdAt'])
+          && request.resource.data.read == false
+          && request.resource.data.orderId is string
+          && request.resource.data.orderId.size() > 0
+          && request.resource.data.orderId.size() < 80
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() < 120
+          && request.resource.data.message is string
+          && request.resource.data.message.size() > 0
+          && request.resource.data.message.size() < 500
+          && request.resource.data.createdAt == request.time;
+        allow update: if verifiedAccount()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true;
+        allow delete: if false;
+      }
     }
     match /{path=**}/orders/{orderId} {
       allow read: if isStaff();

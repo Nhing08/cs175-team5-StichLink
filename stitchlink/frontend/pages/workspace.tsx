@@ -3,7 +3,8 @@
 import { describePayment } from '../checkout/payment'
 import { FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
 import useSWR from 'swr'
-import { listOrders, updateOrderStatus } from '../../database/repositories/orders'
+import { listOrders, removeOrder, updateOrderDetails, updateOrderStatus } from '../../database/repositories/orders'
+import { createOrderNotice } from '../../database/repositories/notifications'
 import { notifyOrderByEmail } from '../order-notifications'
 import {
   orderStatusFilters,
@@ -15,8 +16,9 @@ import {
 } from '../order-filters'
 import type { Order, Service, Status, UserProfile } from '../types'
 import { OrderPhotoGallery, countOrderPhotos } from '../components/order-photos'
-import { CreateOrderPage } from './create-order'
 import { sampleServices } from '../../backend/data/sample'
+
+type OrderEdits = Partial<Pick<Order, 'notes' | 'price' | 'pickup' | 'pickupWindow'>>
 
 type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings'
 
@@ -36,6 +38,30 @@ const workflowStatuses: Status[] = [
   'Out for Delivery',
   'Completed',
 ]
+
+const readyStatuses: Status[] = ['Ready for Return', 'Out for Delivery', 'Completed']
+
+function toDateInput(pickup: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(pickup) ? pickup : ''
+}
+
+function formatPickupLabel(pickup: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(pickup)) {
+    return new Date(`${pickup}T00:00:00`).toLocaleDateString()
+  }
+  return pickup
+}
+
+function noticeForStatus(orderId: string, status: Status) {
+  const ready = readyStatuses.includes(status)
+  return {
+    orderId,
+    title: ready ? 'Your order is ready' : 'Order update',
+    message: ready
+      ? `Order ${orderId} is ${status}.`
+      : `Order ${orderId} is now ${status}.`,
+  }
+}
 
 function PageShell({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -257,6 +283,8 @@ function Orders({
   onSelect,
   onBack,
   onStatusChange,
+  onSaveDetails,
+  onDelete,
   actionError,
   notice,
   statusFilter,
@@ -274,6 +302,8 @@ function Orders({
   onSelect: (order: Order) => void
   onBack: () => void
   onStatusChange: (ownerId: string, id: string, status: Status) => void
+  onSaveDetails: (ownerId: string, id: string, changes: OrderEdits) => Promise<void>
+  onDelete: (ownerId: string, id: string) => Promise<void>
   actionError: string
   notice: string
   statusFilter?: OrderStatusFilter
@@ -349,6 +379,8 @@ function Orders({
               order={selectedOrder}
               onBack={onBack}
               onStatusChange={onStatusChange}
+              onSaveDetails={onSaveDetails}
+              onDelete={onDelete}
             />
           ) : (
             <div className="order-detail-placeholder">
@@ -365,15 +397,77 @@ function OrderDetails({
   order,
   onBack,
   onStatusChange,
+  onSaveDetails,
+  onDelete,
 }: {
   order: Order
   onBack: () => void
   onStatusChange: (ownerId: string, id: string, status: Status) => void
+  onSaveDetails: (ownerId: string, id: string, changes: OrderEdits) => Promise<void>
+  onDelete: (ownerId: string, id: string) => Promise<void>
 }) {
   const statusIndex = workflowStatuses.indexOf(order.status)
   const currentStep = statusIndex < 0 ? 0 : statusIndex
   const nextStatus = workflowStatuses[currentStep + 1]
   const previousStatus = workflowStatuses[currentStep - 1]
+  const priceAmount = Number(order.price) || 0
+  const [pickup, setPickup] = useState(toDateInput(order.pickupWindow?.date ?? order.pickup))
+  const [price, setPrice] = useState(priceAmount.toFixed(2))
+  const [notes, setNotes] = useState(order.notes ?? '')
+  const [formError, setFormError] = useState('')
+  const [busy, setBusy] = useState<'save' | 'delete' | ''>('')
+  const questionnaireItems = order.items ?? []
+
+  useEffect(() => {
+    setPickup(toDateInput(order.pickupWindow?.date ?? order.pickup))
+    setPrice((Number(order.price) || 0).toFixed(2))
+    setNotes(order.notes ?? '')
+  }, [order.pickup, order.pickupWindow?.date, order.price, order.notes])
+
+  async function saveDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const parsedPrice = Number(price)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 10000) {
+      setFormError('Enter a price between $0 and $10,000.')
+      return
+    }
+    if (pickup && !/^\d{4}-\d{2}-\d{2}$/.test(pickup)) {
+      setFormError('Choose a valid pickup date.')
+      return
+    }
+
+    const changes: OrderEdits = {
+      price: Math.round(parsedPrice * 100) / 100,
+      notes: notes.trim(),
+    }
+    if (pickup) {
+      changes.pickup = pickup
+      changes.pickupWindow = {
+        date: pickup,
+        start: order.pickupWindow?.start || '09:00',
+        end: order.pickupWindow?.end || '17:00',
+      }
+    }
+
+    setFormError('')
+    setBusy('save')
+    try {
+      await onSaveDetails(order.ownerId ?? '', order.id, changes)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function deleteOrder() {
+    if (!window.confirm(`Delete order ${order.id}? This cannot be undone.`)) return
+    setFormError('')
+    setBusy('delete')
+    try {
+      await onDelete(order.ownerId ?? '', order.id)
+    } finally {
+      setBusy('')
+    }
+  }
 
   return (
     <article className="order-details">
@@ -422,7 +516,7 @@ function OrderDetails({
           <p>
             {order.garment} · {order.service}
             <br />
-            Pickup {order.pickup}
+            Pickup {formatPickupLabel(order.pickup)}
           </p>
 
           {(order.pickupAddress || order.returnAddress) && (
@@ -458,15 +552,15 @@ function OrderDetails({
           <h3>Order summary</h3>
           <p>
             <span>Subtotal</span>
-            <strong>${order.price.toFixed(2)}</strong>
+            <strong>${priceAmount.toFixed(2)}</strong>
           </p>
           <p>
             <span>Tax</span>
-            <strong>${(order.price * 0.07).toFixed(2)}</strong>
+            <strong>${(priceAmount * 0.07).toFixed(2)}</strong>
           </p>
           <p className="order-total">
             <span>Total</span>
-            <strong>${(order.price * 1.07).toFixed(2)}</strong>
+            <strong>${(priceAmount * 1.07).toFixed(2)}</strong>
           </p>
           <p>
             <span>Payment method</span>
@@ -509,6 +603,91 @@ function OrderDetails({
             </div>
           </div>
         </section>
+
+        <section className="detail-card questionnaire-card">
+          <h3>Customer questionnaire</h3>
+          {questionnaireItems.length ? (
+            <ul className="questionnaire-list">
+              {questionnaireItems.map((item, index) => {
+                const answers = Object.entries(item.answers ?? {}).filter(([, answer]) => String(answer ?? '').trim())
+                return (
+                  <li key={item.id || `${item.service}-${index}`}>
+                    <h4>
+                      {item.garment} · {item.service}
+                    </h4>
+                    {item.material && <p>Material: {item.material}</p>}
+                    {item.quantity && item.quantity > 1 && <p>Quantity: {item.quantity}</p>}
+                    {answers.length ? (
+                      answers.map(([question, answer]) => (
+                        <p key={question}>
+                          <strong>{question}:</strong> {answer}
+                        </p>
+                      ))
+                    ) : (
+                      <p>No written answers for this item.</p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p>This order does not include the questionnaire from the customer order form.</p>
+          )}
+        </section>
+
+        <form className="detail-card order-edit-form" onSubmit={saveDetails}>
+          <h3>Edit order</h3>
+          <label>
+            Pickup date
+            <input
+              type="date"
+              value={pickup}
+              onChange={event => setPickup(event.target.value)}
+            />
+          </label>
+          {!pickup && order.pickup && (
+            <p>Saved pickup: {formatPickupLabel(order.pickup)}</p>
+          )}
+          <label>
+            Price
+            <input
+              type="number"
+              min="0"
+              max="10000"
+              step="0.01"
+              value={price}
+              onChange={event => setPrice(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Notes
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={notes}
+              onChange={event => setNotes(event.target.value)}
+            />
+          </label>
+          {formError && (
+            <p className="form-error" role="alert">
+              {formError}
+            </p>
+          )}
+          <div className="order-edit-actions">
+            <button className="button button-primary" type="submit" disabled={busy !== ''}>
+              {busy === 'save' ? 'Saving…' : 'Save changes'}
+            </button>
+            <button
+              className="button order-delete-button"
+              type="button"
+              disabled={busy !== ''}
+              onClick={() => void deleteOrder()}
+            >
+              {busy === 'delete' ? 'Deleting…' : 'Delete order'}
+            </button>
+          </div>
+        </form>
       </div>
 
       <OrderPhotoGallery orderId={order.id} items={order.items} heading="Garment reference photos" />
@@ -588,7 +767,7 @@ function Profile({
                   }
                 />
                 <input
-                  aria-label={`Service ${index + 1} starting price`}
+                  aria-label={`Service ${index + 1} price`}
                   value={service.price}
                   onChange={event =>
                     updateServiceField(index, 'price', event.target.value)
@@ -632,7 +811,7 @@ function Profile({
                 ...services,
                 {
                   name: 'New Service',
-                  price: 'Starting at $20',
+                  price: '$20',
                   turnaround: '2–3 days',
                 },
               ])
@@ -776,10 +955,76 @@ export function Workspace({
       setNotice(`Order ${id} moved back to your active orders.`)
     }
 
+    const savedOrder = orders.find(order => order.id === id)
+    const customerId = savedOrder?.customerId || savedOrder?.ownerId || ownerId
+    try {
+      await createOrderNotice(customerId, noticeForStatus(id, status))
+    } catch {
+      setActionError('The status was saved, but the customer notice could not be created.')
+    }
+
     try {
       await notifyOrderByEmail('status', id, ownerId)
     } catch {
       setActionError('The status was saved, but we could not send the customer email.')
+    }
+  }
+
+  async function saveDetails(ownerId: string, id: string, changes: OrderEdits) {
+    if (!ownerId) {
+      setActionError('This order is missing an owner, so it cannot be updated.')
+      return
+    }
+    setActionError('')
+    setNotice('')
+    const before = orders.find(order => order.id === id)
+    try {
+      await updateOrderDetails(ownerId, id, changes)
+      await mutate()
+    } catch {
+      setActionError('The order could not be updated. Please try again.')
+      return
+    }
+
+    const updates: string[] = []
+    if (changes.pickup && changes.pickup !== before?.pickup) {
+      updates.push(`pickup date is ${formatPickupLabel(changes.pickup)}`)
+    }
+    if (changes.price !== undefined && changes.price !== Number(before?.price)) {
+      updates.push(`price is $${changes.price.toFixed(2)}`)
+    }
+    if ((changes.notes ?? '') !== (before?.notes ?? '')) {
+      updates.push('notes were updated')
+    }
+    setNotice(updates.length ? `Order ${id} updated.` : `Order ${id} saved.`)
+
+    if (!updates.length) return
+    const customerId = before?.customerId || before?.ownerId || ownerId
+    try {
+      await createOrderNotice(customerId, {
+        orderId: id,
+        title: 'Order update',
+        message: `Order ${id} was updated: ${updates.join(', ')}.`,
+      })
+    } catch {
+      setActionError('The order was saved, but the customer notice could not be created.')
+    }
+  }
+
+  async function deleteOrder(ownerId: string, id: string) {
+    if (!ownerId) {
+      setActionError('This order is missing an owner, so it cannot be deleted.')
+      return
+    }
+    setActionError('')
+    setNotice('')
+    try {
+      await removeOrder(ownerId, id)
+      if (selectedOrderId === id) setSelectedOrderId(null)
+      await mutate()
+      setNotice(`Order ${id} was deleted.`)
+    } catch {
+      setActionError('The order could not be deleted. Please try again.')
     }
   }
 
@@ -833,6 +1078,8 @@ export function Workspace({
         onSelect={order => setSelectedOrderId(order.id)}
         onBack={() => setSelectedOrderId(null)}
         onStatusChange={updateStatus}
+        onSaveDetails={saveDetails}
+        onDelete={deleteOrder}
         actionError={actionError}
         notice={notice}
         query={orderQuery}
@@ -854,6 +1101,8 @@ export function Workspace({
         onSelect={order => setSelectedOrderId(order.id)}
         onBack={() => setSelectedOrderId(null)}
         onStatusChange={updateStatus}
+        onSaveDetails={saveDetails}
+        onDelete={deleteOrder}
         actionError={actionError}
         notice={notice}
         query={orderQuery}
@@ -865,7 +1114,6 @@ export function Workspace({
     )
   }
 
-  if (view === 'create') return <CreateOrderPage />
   if (view === 'profile') {
     return <Profile services={services} setServices={setServices} />
   }

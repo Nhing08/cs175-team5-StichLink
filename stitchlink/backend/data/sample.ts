@@ -1,8 +1,5 @@
 import type { Order, Service } from '../../frontend/types'
 
-export const pricingDisclaimer =
-  'Starting prices are estimates for straightforward alterations on standard, unlined fabrics. Formalwear and complex repairs can be submitted for assessment and quoted separately before work begins. Typical add-ons: lining +$10–$20; extra formalwear layers +$15–$25 per layer; delicate fabrics +$8–$15; velvet, sequins, or beads +$10–$25+; heavy fabrics +$5–$12; leather or suede +$20–$35+; rush service +25–35% (minimum $15); same-day service +50% (minimum $20). A $5–$10 minimum may apply to small repairs. Standard button replacement may be $0–$2 as a laundry add-on when the garment is cleaned at the same time. Final quotes depend on construction and materials and are confirmed before work starts.'
-
 export const sampleServices: Service[] = [
   // Hemming & Shortening
   { id: 'pants-hem', name: 'Straight hem pants', price: '$20', turnaround: '1–2 days', questions: ['How many inches should be removed?'] },
