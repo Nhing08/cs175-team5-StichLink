@@ -1,24 +1,34 @@
 'use client'
 
 import { describePayment } from '../checkout/payment'
-import { FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
+import { FormEvent, type ReactNode, useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { listOrders, removeOrder, updateOrderDetails, updateOrderStatus } from '../../database/repositories/orders'
 import { createOrderNotice } from '../../database/repositories/notifications'
 import { notifyOrderByEmail } from '../order-notifications'
+import { pickupStatuses, returnStatuses, sortNewestFirst } from '../order-filters'
 import {
-  orderStatusFilters,
-  pickupStatuses,
-  returnStatuses,
-  selectOrders,
-  sortNewestFirst,
-  type OrderStatusFilter,
-} from '../order-filters'
+  applyOrderFilters,
+  areFiltersDefault,
+  defaultOrderFilters,
+  formatPlaced,
+  getCheckoutEmail,
+  getCheckoutPhone,
+  getCustomerName,
+  getPaymentLabel,
+  money,
+  type OrderFilters,
+} from '../order-view'
+import { OrderDangerZone } from '../components/order-danger-zone'
+import { OrderListControls } from '../components/order-list-controls'
+import { OrderPrintActions } from '../components/order-print-actions'
+import { OrderRow } from '../components/order-row'
 import type { Order, Service, Status, UserProfile } from '../types'
 import { OrderPhotoGallery, countOrderPhotos } from '../components/order-photos'
 import { sampleServices } from '../../backend/data/sample'
+import { MULTI_ITEM_PICKUP_DISCOUNT_PERCENT, pickupFeeCents, splitOrderTotal } from '../../backend/data/pricing'
 
-type OrderEdits = Partial<Pick<Order, 'notes' | 'price' | 'pickup' | 'pickupWindow'>>
+type OrderEdits = Partial<Pick<Order, 'notes' | 'price' | 'pickup' | 'pickupWindow' | 'estimatedReturn'>>
 
 type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings'
 
@@ -46,6 +56,7 @@ function toDateInput(pickup: string) {
 }
 
 function formatPickupLabel(pickup: string) {
+  if (!pickup) return 'to be scheduled'
   if (/^\d{4}-\d{2}-\d{2}$/.test(pickup)) {
     return new Date(`${pickup}T00:00:00`).toLocaleDateString()
   }
@@ -95,21 +106,19 @@ function Dashboard({
   onSelect,
   onFilter,
   onCompleted,
+  onViewAll,
 }: {
   orders: Order[]
   allOrders: Order[]
   completedCount: number
   onSelect: (order: Order) => void
-  onFilter: (filter: OrderStatusFilter) => void
+  onFilter: (filter: 'all' | 'pickup' | 'return') => void
   onCompleted: () => void
+  onViewAll: (filters: OrderFilters) => void
 }) {
-  const [recentFilter, setRecentFilter] = useState<OrderStatusFilter>('all')
-  const recentOrders = selectOrders(allOrders, recentFilter, '').slice(0, 5)
-
-  function viewAll() {
-    if (recentFilter === 'completed') onCompleted()
-    else onFilter(recentFilter)
-  }
+  const [filters, setFilters] = useState<OrderFilters>(defaultOrderFilters)
+  const matches = applyOrderFilters(allOrders, filters)
+  const recentOrders = matches.slice(0, 5)
 
   const metrics: [string, number, () => void][] = [
     ['Total Orders', allOrders.length, () => onFilter('all')],
@@ -144,30 +153,17 @@ function Dashboard({
 
       <div className="section-heading dashboard-section-heading">
         <h2>Recent Orders</h2>
-        <button type="button" className="text-button" onClick={viewAll}>
+        <button type="button" className="text-button" onClick={() => onViewAll(filters)}>
           View All
         </button>
       </div>
 
-      <div className="orders-toolbar">
-        <div
-          className="filter-chips"
-          role="group"
-          aria-label="Filter recent orders by status"
-        >
-          {orderStatusFilters.map(option => (
-            <button
-              key={option.key}
-              type="button"
-              className="filter-chip"
-              aria-pressed={recentFilter === option.key}
-              onClick={() => setRecentFilter(option.key)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <OrderListControls
+        filters={filters}
+        onChange={setFilters}
+        resultCount={recentOrders.length}
+        totalCount={matches.length}
+      />
 
       <div className="order-table-wrap">
         <table className="order-table">
@@ -175,38 +171,60 @@ function Dashboard({
             <tr>
               <th>Order #</th>
               <th>Customer</th>
+              <th>Placed</th>
               <th>Item</th>
+              <th>Total</th>
               <th>Status</th>
-              <th>Pickup</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            {recentOrders.map(order => (
-              <tr key={order.id}>
-                <td>{order.id}</td>
-                <td>{order.customer}</td>
-                <td>{order.service}</td>
-                <td>
-                  <StatusBadge status={order.status} />
-                </td>
-                <td>{order.pickup}</td>
-                <td>
-                  <button
-                    className="table-action"
-                    onClick={() => onSelect(order)}
-                  >
-                    Details
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {recentOrders.map(order => {
+              const placed = formatPlaced(order)
+              const payment = getPaymentLabel(order)
+              return (
+                <tr key={`${order.ownerId}-${order.id}`}>
+                  <td>{order.id}</td>
+                  <td>
+                    <strong>{getCustomerName(order)}</strong>
+                    <br />
+                    <small>{getCheckoutEmail(order) || 'No email on order'}</small>
+                  </td>
+                  <td>
+                    {placed.date}
+                    {placed.time && (
+                      <>
+                        <br />
+                        <small>{placed.time}</small>
+                      </>
+                    )}
+                  </td>
+                  <td>{order.service}</td>
+                  <td>
+                    <strong>{money(order.price)}</strong>
+                    <br />
+                    <span className={`payment-pill payment-${payment.toLowerCase()}`}>{payment}</span>
+                  </td>
+                  <td>
+                    <StatusBadge status={order.status} />
+                  </td>
+                  <td>
+                    <button
+                      className="table-action"
+                      onClick={() => onSelect(order)}
+                    >
+                      Details
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
             {!recentOrders.length && (
               <tr>
-                <td colSpan={6}>
-                  {recentFilter === 'all'
+                <td colSpan={7}>
+                  {areFiltersDefault(filters)
                     ? 'No orders yet.'
-                    : 'No orders in this group.'}
+                    : 'No orders match these filters.'}
                 </td>
               </tr>
             )}
@@ -214,64 +232,6 @@ function Dashboard({
         </table>
       </div>
     </PageShell>
-  )
-}
-
-function OrderToolbar({
-  statusFilter,
-  onStatusFilterChange,
-  query,
-  onQueryChange,
-  isFiltered,
-  onResetFilters,
-}: {
-  statusFilter?: OrderStatusFilter
-  onStatusFilterChange?: (filter: OrderStatusFilter) => void
-  query: string
-  onQueryChange: (query: string) => void
-  isFiltered: boolean
-  onResetFilters: () => void
-}) {
-  const searchId = useId()
-  const statusId = useId()
-
-  return (
-    <div className="orders-toolbar">
-      {statusFilter && onStatusFilterChange && (
-        <div className="order-status-filter">
-          <label htmlFor={statusId}>Status</label>
-          <select
-            id={statusId}
-            className="order-status-select"
-            value={statusFilter}
-            onChange={event => onStatusFilterChange(event.target.value as OrderStatusFilter)}
-          >
-            {orderStatusFilters.map(option => (
-              <option key={option.key} value={option.key}>
-                {option.label}
-              </option>
-            ))}
-            {statusFilter === 'pickup' && <option value="pickup">Ready for Pickup</option>}
-            {statusFilter === 'return' && <option value="return">Ready for Return (incl. Out for Delivery)</option>}
-          </select>
-        </div>
-      )}
-
-      <div className="order-search" role="search">
-        <label htmlFor={searchId}>Search by order number or name</label>
-        <input
-          id={searchId}
-          type="search"
-          value={query}
-          onChange={event => onQueryChange(event.target.value)}
-        />
-        {isFiltered && (
-          <button type="button" className="text-button" onClick={onResetFilters}>
-            Reset filters
-          </button>
-        )}
-      </div>
-    </div>
   )
 }
 
@@ -287,10 +247,12 @@ function Orders({
   onDelete,
   actionError,
   notice,
-  statusFilter,
-  onStatusFilterChange,
-  query,
-  onQueryChange,
+  filters,
+  onFiltersChange,
+  totalCount,
+  showStatusFilter,
+  groupLabel,
+  onClearGroup,
   isFiltered,
   onResetFilters,
   onBackToDashboard,
@@ -306,10 +268,12 @@ function Orders({
   onDelete: (ownerId: string, id: string) => Promise<void>
   actionError: string
   notice: string
-  statusFilter?: OrderStatusFilter
-  onStatusFilterChange?: (filter: OrderStatusFilter) => void
-  query: string
-  onQueryChange: (query: string) => void
+  filters: OrderFilters
+  onFiltersChange: (filters: OrderFilters) => void
+  totalCount: number
+  showStatusFilter: boolean
+  groupLabel?: string
+  onClearGroup: () => void
   isFiltered: boolean
   onResetFilters: () => void
   onBackToDashboard: () => void
@@ -338,31 +302,35 @@ function Orders({
         </p>
       )}
 
-      <OrderToolbar
-        statusFilter={statusFilter}
-        onStatusFilterChange={onStatusFilterChange}
-        query={query}
-        onQueryChange={onQueryChange}
+      {groupLabel && (
+        <p className="order-group-note">
+          Showing {groupLabel} only.{' '}
+          <button type="button" className="text-button" onClick={onClearGroup}>
+            Show all orders
+          </button>
+        </p>
+      )}
+
+      <OrderListControls
+        filters={filters}
+        onChange={onFiltersChange}
+        resultCount={orders.length}
+        totalCount={totalCount}
+        showStatus={showStatusFilter}
         isFiltered={isFiltered}
-        onResetFilters={onResetFilters}
+        onReset={onResetFilters}
       />
 
       <div className={`orders-layout${selectedOrder ? ' has-selection' : ''}`}>
         <aside className="order-list" aria-label={title}>
           {orders.map(order => (
-            <button
-              className={`order-list-item${selectedOrder?.id === order.id ? ' selected' : ''}`}
-              aria-current={selectedOrder?.id === order.id ? 'true' : undefined}
+            <OrderRow
               key={`${order.ownerId}-${order.id}`}
-              onClick={() => onSelect(order)}
-            >
-              <span className="order-list-number">{order.id}</span>
-              <StatusBadge status={order.status} />
-              <small>
-                {order.customer}
-                {countOrderPhotos(order.items) > 0 && ` · ${countOrderPhotos(order.items)} photo${countOrderPhotos(order.items) === 1 ? '' : 's'}`}
-              </small>
-            </button>
+              order={order}
+              selected={selectedOrder?.id === order.id}
+              onSelect={onSelect}
+              photoCount={countOrderPhotos(order.items)}
+            />
           ))}
 
           {!orders.length && (
@@ -411,18 +379,41 @@ function OrderDetails({
   const nextStatus = workflowStatuses[currentStep + 1]
   const previousStatus = workflowStatuses[currentStep - 1]
   const priceAmount = Number(order.price) || 0
+  const itemsSubtotal = (order.items ?? []).reduce(
+    (sum, item) => sum + Number(item.price ?? 0) * (item.quantity ?? 1),
+    0
+  )
+  const feesAmount = order.items?.length ? Math.max(0, priceAmount - itemsSubtotal) : 0
+  const itemCount = order.items?.length ?? 0
+  const paidByCard = order.payment?.method === 'card'
+  // The saved price is what the customer paid (items + pickup fee + 7.75% tax + card fee).
+  // splitOrderTotal breaks it back into those parts with the same rules checkout uses.
+  const split = itemCount ? splitOrderTotal(itemsSubtotal, itemCount, priceAmount, paidByCard, order.cardFee) : null
+  // The 20% discount label only applies to 2+ items at the current discounted fee.
+  const pickupLabel =
+    split && itemCount > 1 && Math.round(split.pickup * 100) === pickupFeeCents(itemCount)
+      ? `Pickup and return (${MULTI_ITEM_PICKUP_DISCOUNT_PERCENT}% discount)`
+      : 'Pickup and return'
+  // Only used when the saved total cannot be split (for example staff edited the price).
+  // The card fee is still kept on its own line when the order saved it.
+  const savedCardFee = paidByCard && order.cardFee ? order.cardFee : 0
+  const otherFees = Math.max(0, feesAmount - savedCardFee)
+  const placed = formatPlaced(order)
+  const checkoutPhone = getCheckoutPhone(order)
   const [pickup, setPickup] = useState(toDateInput(order.pickupWindow?.date ?? order.pickup))
+  const [returnDate, setReturnDate] = useState(toDateInput(order.estimatedReturn ?? ''))
   const [price, setPrice] = useState(priceAmount.toFixed(2))
   const [notes, setNotes] = useState(order.notes ?? '')
   const [formError, setFormError] = useState('')
-  const [busy, setBusy] = useState<'save' | 'delete' | ''>('')
+  const [busy, setBusy] = useState<'save' | ''>('')
   const questionnaireItems = order.items ?? []
 
   useEffect(() => {
     setPickup(toDateInput(order.pickupWindow?.date ?? order.pickup))
+    setReturnDate(toDateInput(order.estimatedReturn ?? ''))
     setPrice((Number(order.price) || 0).toFixed(2))
     setNotes(order.notes ?? '')
-  }, [order.pickup, order.pickupWindow?.date, order.price, order.notes])
+  }, [order.pickup, order.pickupWindow?.date, order.estimatedReturn, order.price, order.notes])
 
   async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -433,6 +424,14 @@ function OrderDetails({
     }
     if (pickup && !/^\d{4}-\d{2}-\d{2}$/.test(pickup)) {
       setFormError('Choose a valid pickup date.')
+      return
+    }
+    if (returnDate && !/^\d{4}-\d{2}-\d{2}$/.test(returnDate)) {
+      setFormError('Choose a valid return date.')
+      return
+    }
+    if (pickup && returnDate && returnDate < pickup) {
+      setFormError('The return date cannot be before the pickup date.')
       return
     }
 
@@ -448,22 +447,12 @@ function OrderDetails({
         end: order.pickupWindow?.end || '17:00',
       }
     }
+    if (returnDate) changes.estimatedReturn = returnDate
 
     setFormError('')
     setBusy('save')
     try {
       await onSaveDetails(order.ownerId ?? '', order.id, changes)
-    } finally {
-      setBusy('')
-    }
-  }
-
-  async function deleteOrder() {
-    if (!window.confirm(`Delete order ${order.id}? This cannot be undone.`)) return
-    setFormError('')
-    setBusy('delete')
-    try {
-      await onDelete(order.ownerId ?? '', order.id)
     } finally {
       setBusy('')
     }
@@ -481,6 +470,8 @@ function OrderDetails({
         </div>
         <StatusBadge status={order.status} />
       </div>
+
+      <OrderPrintActions order={order} />
 
       <ol
         className="status-stepper"
@@ -501,15 +492,24 @@ function OrderDetails({
         <section className="detail-card">
           <h3>Customer</h3>
           <p>
-            <strong>{order.customer}</strong>
+            <strong>{getCustomerName(order)}</strong>
             <br />
-            {order.email || 'No email provided'}
-            {order.phone && (
+            {getCheckoutEmail(order) || 'No email provided'}
+            {checkoutPhone && (
               <>
                 <br />
-                {order.phone}
+                {checkoutPhone}
               </>
             )}
+          </p>
+          {order.customer && order.customer !== getCustomerName(order) && (
+            <p>Order name: {order.customer}</p>
+          )}
+
+          <h3>Order placed</h3>
+          <p>
+            {placed.date}
+            {placed.time && ` at ${placed.time}`}
           </p>
 
           <h3>Item &amp; service</h3>
@@ -517,6 +517,12 @@ function OrderDetails({
             {order.garment} · {order.service}
             <br />
             Pickup {formatPickupLabel(order.pickup)}
+            {order.estimatedReturn && (
+              <>
+                <br />
+                Estimated return {formatPickupLabel(order.estimatedReturn)}
+              </>
+            )}
           </p>
 
           {(order.pickupAddress || order.returnAddress) && (
@@ -550,17 +556,60 @@ function OrderDetails({
 
         <section className="detail-card order-summary-card">
           <h3>Order summary</h3>
-          <p>
-            <span>Subtotal</span>
-            <strong>${priceAmount.toFixed(2)}</strong>
-          </p>
-          <p>
-            <span>Tax</span>
-            <strong>${(priceAmount * 0.07).toFixed(2)}</strong>
-          </p>
+          {split ? (
+            <>
+              <p>
+                <span>Items</span>
+                <strong>${itemsSubtotal.toFixed(2)}</strong>
+              </p>
+              {split.pickup > 0 && (
+                <p>
+                  <span>{pickupLabel}</span>
+                  <strong>${split.pickup.toFixed(2)}</strong>
+                </p>
+              )}
+              {split.taxed && (
+                <p>
+                  <span>Sales tax (7.75%)</span>
+                  <strong>${split.tax.toFixed(2)}</strong>
+                </p>
+              )}
+              {split.cardFee > 0 && (
+                <p>
+                  <span>Card processing fee (2.9% + $0.30)</span>
+                  <strong>${split.cardFee.toFixed(2)}</strong>
+                </p>
+              )}
+            </>
+          ) : feesAmount > 0.005 ? (
+            <>
+              <p>
+                <span>Items</span>
+                <strong>${itemsSubtotal.toFixed(2)}</strong>
+              </p>
+              {otherFees > 0.005 && (
+                <p>
+                  <span>Pickup, return and tax</span>
+                  <strong>${otherFees.toFixed(2)}</strong>
+                </p>
+              )}
+              {savedCardFee > 0 && (
+                <p>
+                  <span>Card processing fee (2.9% + $0.30)</span>
+                  <strong>${savedCardFee.toFixed(2)}</strong>
+                </p>
+              )}
+            </>
+          ) : (
+            <p>
+              <span>Subtotal</span>
+              <strong>${priceAmount.toFixed(2)}</strong>
+            </p>
+          )}
+
           <p className="order-total">
             <span>Total</span>
-            <strong>${(priceAmount * 1.07).toFixed(2)}</strong>
+            <strong>${priceAmount.toFixed(2)}</strong>
           </p>
           <p>
             <span>Payment method</span>
@@ -649,6 +698,16 @@ function OrderDetails({
             <p>Saved pickup: {formatPickupLabel(order.pickup)}</p>
           )}
           <label>
+            Return date
+            <input
+              type="date"
+              value={returnDate}
+              min={pickup || undefined}
+              onChange={event => setReturnDate(event.target.value)}
+            />
+          </label>
+          <p>Customers only see the pickup and return days you save here.</p>
+          <label>
             Price
             <input
               type="number"
@@ -678,19 +737,13 @@ function OrderDetails({
             <button className="button button-primary" type="submit" disabled={busy !== ''}>
               {busy === 'save' ? 'Saving…' : 'Save changes'}
             </button>
-            <button
-              className="button order-delete-button"
-              type="button"
-              disabled={busy !== ''}
-              onClick={() => void deleteOrder()}
-            >
-              {busy === 'delete' ? 'Deleting…' : 'Delete order'}
-            </button>
           </div>
         </form>
       </div>
 
       <OrderPhotoGallery orderId={order.id} items={order.items} heading="Garment reference photos" />
+
+      <OrderDangerZone order={order} onDelete={() => onDelete(order.ownerId ?? '', order.id)} />
     </article>
   )
 }
@@ -773,13 +826,6 @@ function Profile({
                     updateServiceField(index, 'price', event.target.value)
                   }
                 />
-                <input
-                  aria-label={`Service ${index + 1} turnaround`}
-                  value={service.turnaround}
-                  onChange={event =>
-                    updateServiceField(index, 'turnaround', event.target.value)
-                  }
-                />
                 <button
                   className="table-action"
                   type="button"
@@ -796,7 +842,6 @@ function Profile({
               <>
                 <span>{service.name}</span>
                 <span>{service.price}</span>
-                <span>{service.turnaround}</span>
               </>
             )}
           </div>
@@ -812,7 +857,6 @@ function Profile({
                 {
                   name: 'New Service',
                   price: '$20',
-                  turnaround: '2–3 days',
                 },
               ])
             }
@@ -885,8 +929,8 @@ export function Workspace({
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
-  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('all')
-  const [orderQuery, setOrderQuery] = useState('')
+  const [filters, setFilters] = useState<OrderFilters>(defaultOrderFilters)
+  const [group, setGroup] = useState<'pickup' | 'return' | null>(null)
 
   const {
     data: orders = [],
@@ -897,8 +941,8 @@ export function Workspace({
 
   useEffect(() => {
     if (view !== 'orders' && view !== 'completed') {
-      setStatusFilter('all')
-      setOrderQuery('')
+      setFilters(defaultOrderFilters)
+      setGroup(null)
     }
     setNotice('')
   }, [view])
@@ -907,15 +951,27 @@ export function Workspace({
   const activeOrders = newestFirstOrders.filter(order => order.status !== 'Completed')
   const completedOrders = newestFirstOrders.filter(order => order.status === 'Completed')
 
-  const listFilter: OrderStatusFilter = view === 'completed' ? 'completed' : statusFilter
-  const visibleOrders = selectOrders(orders, listFilter, orderQuery)
+  const groupStatuses: Record<'pickup' | 'return', Status[]> = {
+    pickup: pickupStatuses,
+    return: returnStatuses,
+  }
+  const groupLabels = { pickup: 'Ready for Pickup', return: 'Ready for Return' } as const
+  const baseOrders =
+    view === 'completed'
+      ? completedOrders
+      : group
+        ? activeOrders.filter(order => groupStatuses[group].includes(order.status))
+        : orders
+  const listFilters: OrderFilters =
+    view === 'completed' ? { ...filters, status: 'all' } : filters
+  const visibleOrders = applyOrderFilters(baseOrders, listFilters)
   const selectedOrder = orders.find(order => order.id === selectedOrderId)
   const isFiltered =
-    orderQuery.trim() !== '' || (view === 'orders' && statusFilter !== 'all')
+    !areFiltersDefault(listFilters) || (view === 'orders' && group !== null)
 
   function resetFilters() {
-    setStatusFilter('all')
-    setOrderQuery('')
+    setFilters(defaultOrderFilters)
+    setGroup(null)
   }
 
   function openOrder(order: Order) {
@@ -924,14 +980,23 @@ export function Workspace({
     onNavigate('orders')
   }
 
-  function openFiltered(filter: OrderStatusFilter) {
-    setStatusFilter(filter)
-    setOrderQuery('')
+  function openFiltered(filter: 'all' | 'pickup' | 'return') {
+    setFilters(defaultOrderFilters)
+    setGroup(filter === 'all' ? null : filter)
+    setSelectedOrderId(null)
+    onNavigate('orders')
+  }
+
+  function openWithFilters(next: OrderFilters) {
+    setFilters(next)
+    setGroup(null)
     setSelectedOrderId(null)
     onNavigate('orders')
   }
 
   function openCompleted() {
+    setFilters(defaultOrderFilters)
+    setGroup(null)
     setSelectedOrderId(null)
     onNavigate('completed')
   }
@@ -989,6 +1054,9 @@ export function Workspace({
     const updates: string[] = []
     if (changes.pickup && changes.pickup !== before?.pickup) {
       updates.push(`pickup date is ${formatPickupLabel(changes.pickup)}`)
+    }
+    if (changes.estimatedReturn && changes.estimatedReturn !== before?.estimatedReturn) {
+      updates.push(`return date is ${formatPickupLabel(changes.estimatedReturn)}`)
     }
     if (changes.price !== undefined && changes.price !== Number(before?.price)) {
       updates.push(`price is $${changes.price.toFixed(2)}`)
@@ -1062,6 +1130,7 @@ export function Workspace({
         onSelect={openOrder}
         onFilter={openFiltered}
         onCompleted={openCompleted}
+        onViewAll={openWithFilters}
       />
     )
   }
@@ -1072,8 +1141,6 @@ export function Workspace({
         title="Orders"
         emptyText="No orders yet."
         orders={visibleOrders}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
         selectedOrder={selectedOrder}
         onSelect={order => setSelectedOrderId(order.id)}
         onBack={() => setSelectedOrderId(null)}
@@ -1082,8 +1149,12 @@ export function Workspace({
         onDelete={deleteOrder}
         actionError={actionError}
         notice={notice}
-        query={orderQuery}
-        onQueryChange={setOrderQuery}
+        filters={filters}
+        onFiltersChange={setFilters}
+        totalCount={baseOrders.length}
+        showStatusFilter
+        groupLabel={group ? groupLabels[group] : undefined}
+        onClearGroup={() => setGroup(null)}
         isFiltered={isFiltered}
         onResetFilters={resetFilters}
         onBackToDashboard={() => onNavigate('dashboard')}
@@ -1105,8 +1176,11 @@ export function Workspace({
         onDelete={deleteOrder}
         actionError={actionError}
         notice={notice}
-        query={orderQuery}
-        onQueryChange={setOrderQuery}
+        filters={filters}
+        onFiltersChange={setFilters}
+        totalCount={baseOrders.length}
+        showStatusFilter={false}
+        onClearGroup={() => setGroup(null)}
         isFiltered={isFiltered}
         onResetFilters={resetFilters}
         onBackToDashboard={() => onNavigate('dashboard')}
@@ -1127,6 +1201,7 @@ export function Workspace({
       onSelect={openOrder}
       onFilter={openFiltered}
       onCompleted={openCompleted}
+      onViewAll={openWithFilters}
     />
   )
 }

@@ -11,11 +11,14 @@ import Stripe from 'stripe'
 import { cert, applicationDefault, initializeApp, type App } from 'firebase-admin/app'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { sampleServices } from '../stitchlink/backend/data/sample'
+import {
+  cardFeeCents,
+  MULTI_ITEM_PICKUP_DISCOUNT_PERCENT,
+  pickupFeeCents,
+  taxCents,
+} from '../stitchlink/backend/data/pricing'
 
 const PORT = Number(process.env.PORT ?? 4242)
-// Same rule as the cart page (TEMPORARY_PICKUP_FEE in stitchlink/frontend/pages/cart.tsx):
-// a $10 pickup and return fee for one garment, waived for two or more.
-const PICKUP_FEE_CENTS = 1000
 const ORDER_ID_PATTERN = /^SL-[\w-]{16,80}$/
 const OWNER_ID_PATTERN = /^[\w-]{1,128}$/
 
@@ -98,14 +101,8 @@ function priceItems(items: unknown) {
     if (!Number.isInteger(unitAmount) || unitAmount <= 0) {
       throw new InputError('This service does not have a valid price.')
     }
-    return { serviceId: service.id ?? '', service: service.name, turnaround: service.turnaround, garment, quantity, unitAmount }
+    return { serviceId: service.id ?? '', service: service.name, garment, quantity, unitAmount }
   })
-}
-
-// Passes Stripe's card fee (2.9% + 30¢) on to the customer, so what's left after
-// Stripe's cut is at least the subtotal. Rounded up to the next cent.
-function cardFeeCents(subtotalCents: number) {
-  return Math.ceil((subtotalCents + 30) / (1 - 0.029)) - subtotalCents
 }
 
 app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req, res) => {
@@ -123,21 +120,30 @@ app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req
       price_data: {
         currency: 'usd',
         unit_amount: item.unitAmount,
-        product_data: { name: `${item.service} — ${item.garment}`, description: `${item.turnaround} turnaround` },
+        product_data: { name: `${item.service} — ${item.garment}` },
       },
     }))
-    const pickupFeeCents = priced.length === 1 ? PICKUP_FEE_CENTS : 0
-    if (pickupFeeCents) {
+    // Same rule as the cart page: the full fee for one garment, a reduced fee for two or more.
+    const pickupFee = pickupFeeCents(priced.length)
+    if (pickupFee) {
       lineItems.push({
         quantity: 1,
-        price_data: { currency: 'usd', unit_amount: pickupFeeCents, product_data: { name: 'Riverside pickup and return' } },
+        price_data: { currency: 'usd', unit_amount: pickupFee, product_data: {
+          name: priced.length > 1 ? `Pickup and return (${MULTI_ITEM_PICKUP_DISCOUNT_PERCENT}% discount)` : 'Pickup and return',
+        }, },
       })
     }
-    const subtotalCents = priced.reduce((sum, item) => sum + item.unitAmount * item.quantity, pickupFeeCents)
-    const feeCents = cardFeeCents(subtotalCents)
+    const subtotalCents = priced.reduce((sum, item) => sum + item.unitAmount * item.quantity, pickupFee)
+    // Sales tax is on the items plus the pickup fee. The card fee is worked out after tax.
+    const salesTaxCents = taxCents(subtotalCents)
     lineItems.push({
       quantity: 1,
-      price_data: { currency: 'usd', unit_amount: feeCents, product_data: { name: 'Card processing fee' } },
+      price_data: { currency: 'usd', unit_amount: salesTaxCents, product_data: { name: 'Sales tax (7.75%)' } },
+    })
+    const feeCents = cardFeeCents(subtotalCents + salesTaxCents)
+    lineItems.push({
+      quantity: 1,
+      price_data: { currency: 'usd', unit_amount: feeCents, product_data: { name: 'Card processing fee (2.9% + $0.30)' } },
     })
 
     const customerEmail =
@@ -155,7 +161,7 @@ app.post('/create-checkout-session', express.json({ limit: '50kb' }), async (req
         payment_intent_data: { metadata },
       },
       // Retrying the same order reuses the same session instead of making a new one.
-      { idempotencyKey: `stitchlink-${orderId}-${ownerId}-${priced.map(item => `${item.serviceId}x${item.quantity}`).join('.')}-fee${feeCents}` }
+      { idempotencyKey: `stitchlink-${orderId}-${ownerId}-${priced.map(item => `${item.serviceId}x${item.quantity}`).join('.')}-tax${salesTaxCents}-fee${feeCents}` }
     )
     if (!session.client_secret || session.amount_total === null) {
       throw new Error('Stripe did not return a complete checkout session.')

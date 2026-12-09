@@ -19,7 +19,6 @@ export type Service = {
   id?: string
   name: string
   price: string
-  turnaround: string
   description?: string
   questions?: string[]
 }

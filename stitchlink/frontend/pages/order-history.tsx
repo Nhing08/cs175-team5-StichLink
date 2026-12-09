@@ -6,6 +6,7 @@ import useSWR from 'swr'
 import { listOrders } from '../../database/repositories/orders'
 import type { Order, UserProfile } from '../types'
 import { OrderInfoPage } from './order-info'
+import { ArrowLeft } from 'lucide-react'
 
 type OrderHistoryPageProps = {
   profile: UserProfile | null

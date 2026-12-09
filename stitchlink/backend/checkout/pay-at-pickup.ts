@@ -1,6 +1,6 @@
 import { sampleServices } from '../data/sample'
 
-export const PICKUP_FEE_CENTS = 500
+export const PICKUP_FEE_CENTS = 1000
 
 export const ALLOWED_GARMENTS = new Set([
   'Blouse',
@@ -29,7 +29,6 @@ export type CheckoutContact = {
   lastName: string
   email: string
   phone: string
-  pickupDate: string
 }
 
 export async function preparePayAtPickupOrder(
@@ -42,7 +41,6 @@ export async function preparePayAtPickupOrder(
     typeof contact.lastName !== 'string' ||
     typeof contact.email !== 'string' ||
     typeof contact.phone !== 'string' ||
-    typeof contact.pickupDate !== 'string' ||
     !contact.firstName.trim() ||
     contact.firstName.length > 80 ||
     !contact.lastName.trim() ||
@@ -53,14 +51,6 @@ export async function preparePayAtPickupOrder(
     contact.phone.replace(/\D/g, '').length < 7
   ) {
     throw new Error('Enter a valid name, email address, and phone number.')
-  }
-
-  const pickupTime = Date.parse(`${contact.pickupDate}T00:00:00`)
-  if (
-    !Number.isFinite(pickupTime) ||
-    pickupTime < new Date(new Date().toDateString()).getTime()
-  ) {
-    throw new Error('Choose a valid pickup date that is today or later.')
   }
 
   if (!Array.isArray(items) || items.length < 1 || items.length > 10) {

@@ -6,6 +6,7 @@ import { STATUS_STEPS, statusIndex } from '../../backend/status'
 import { getCustomerOrder, getPublicTrackingOrder, type PublicTrackingOrder } from '../../database/repositories/orders'
 import { OrderPhotoGallery } from '../components/order-photos'
 import type { Status } from '../types'
+import { ArrowLeft } from 'lucide-react'
 
 type TrackOrderPageProps = {
   orderCode: string

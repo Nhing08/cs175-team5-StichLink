@@ -33,7 +33,7 @@ export async function getCustomerOrder(userId: string, orderId: string) {
     return snapshot.exists() ? ({ id: snapshot.id, ...snapshot.data() } as Order) : undefined
 }
 
-export type PublicTrackingOrder = Pick<Order, 'id' | 'status' | 'service' | 'garment' | 'pickup'>
+export type PublicTrackingOrder = Pick<Order, 'id' | 'status' | 'service' | 'garment' | 'pickup' | 'estimatedReturn'>
 
 export async function getPublicTrackingOrder(orderId: string) {
     const snapshot = await getDoc(doc(requireDb(), 'publicTracking', orderId))
@@ -173,7 +173,7 @@ export async function updateOrderStatus(ownerId: string, orderId: string, status
     await batch.commit()
 }
 
-export async function updateOrderDetails(ownerId: string, orderId: string, changes: Partial<Pick<Order, 'customer' | 'email' | 'phone' | 'notes' | 'price' | 'pickup' | 'pickupWindow'>>) {
+export async function updateOrderDetails(ownerId: string, orderId: string, changes: Partial<Pick<Order, 'customer' | 'email' | 'phone' | 'notes' | 'price' | 'pickup' | 'pickupWindow' | 'estimatedReturn'>>) {
     const db = requireDb()
     const orderRef = doc(db, 'users', ownerId, 'orders', orderId)
     await setDoc(orderRef, {
@@ -186,6 +186,17 @@ export async function updateOrderDetails(ownerId: string, orderId: string, chang
             pickup: changes.pickup,
             updatedAt: serverTimestamp(),
         }, { merge: true })
+    }
+
+    if (changes.estimatedReturn !== undefined) {
+        try {
+            await setDoc(doc(db, 'publicTracking', orderId), {
+                estimatedReturn: changes.estimatedReturn,
+                updatedAt: serverTimestamp(),
+            }, { merge: true })
+        } catch (error) {
+            console.warn('Return date was saved on the order but not on public tracking. Deploy firestore.rules.', error)
+        }
     }
 }
 

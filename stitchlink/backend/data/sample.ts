@@ -2,28 +2,28 @@ import type { Order, Service } from '../../frontend/types'
 
 export const sampleServices: Service[] = [
   // Hemming & Shortening
-  { id: 'pants-hem', name: 'Straight hem pants', price: '$20', turnaround: '1–2 days', questions: ['How many inches should be removed?'] },
-  { id: 'cuffed-hem', name: 'Orginal pants hem', price: '$22', turnaround: '1–2 days', questions: ['How many inches should be removed?'] },
-  // { id: 'jeans-original-hem', name: 'Jeans (original hem)', price: '$22', turnaround: '1–2 days', questions: ['How many inches should be removed?'] },
-  { id: 'top-hem-straight', name: 'Hem top / shirt (straight hem)', price: '$15', turnaround: '1–2 days', questions: ['How many inches should be removed?'] },
-  { id: 'top-hem-curved', name: 'Hem top / shirt (orginal hem)', price: '$18', turnaround: '1–2 days', questions: ['How many inches should be removed?'] },
-  // { id: 'sleeve-hem-plain', name: 'Shorten plain sleeves', price: '$15', turnaround: '1–2 days', questions: ['How much should the sleeves be shortened?'] },
-  // { id: 'shorten-straps', name: 'Shorten dress straps', price: '$15', turnaround: '1–2 days', questions: ['How much should the straps be shortened?'] },
-  { id: 'skirt-dress-hem', name: 'Hem casual skirt or dress', price: '$22', turnaround: '2–3 days', questions: ['How many inches should be removed?'] },
+  { id: 'pants-hem', name: 'Straight hem pants', price: '$25', questions: ['How many inches should be removed?'] },
+  { id: 'cuffed-hem', name: 'Orginal pants hem', price: '$30', questions: ['How many inches should be removed?'] },
+  // { id: 'jeans-original-hem', name: 'Jeans (original hem)', price: '$22', questions: ['How many inches should be removed?'] },
+  { id: 'top-hem-straight', name: 'Hem top / shirt (straight hem)', price: '$20', questions: ['How many inches should be removed?'] },
+  { id: 'top-hem-curved', name: 'Hem top / shirt (orginal hem)', price: '$25', questions: ['How many inches should be removed?'] },
+  // { id: 'sleeve-hem-plain', name: 'Shorten plain sleeves', price: '$15', questions: ['How much should the sleeves be shortened?'] },
+  // { id: 'shorten-straps', name: 'Shorten dress straps', price: '$15', questions: ['How much should the straps be shortened?'] },
+  { id: 'skirt-dress-hem', name: 'Hem casual skirt or dress', price: '$30', questions: ['How many inches should be removed?'] },
 
   // Simple Taking In & Shaping
-  // { id: 'take-in-sides', name: 'Take in shirt sides', price: '$20', turnaround: '2–3 days', questions: ['Where should the garment be taken in?'] },
+  // { id: 'take-in-sides', name: 'Take in shirt sides', price: '$20', questions: ['Where should the garment be taken in?'] },
 
   // Quick Repairs & Buttons
-  { id: 'button-byo', name: 'Reattach / replace button (bring your own)', price: '$8', turnaround: '1–2 days', questions: [] },
-  // { id: 'button-shop', name: 'Reattach / replace button (shop supplied)', price: '$4', turnaround: '1–2 days', questions: ['What color or style should the replacement button be?'] },
-  // { id: 'jeans-tack', name: 'Install jeans tack button or snap', price: '$6', turnaround: '1–2 days', questions: ['What hardware needs replacing?'] },
-  { id: 'fix-seam', name: 'Fix rip stitch / small seam', price: '$10', turnaround: '2–3 days', questions: ['Where is the open seam or rip located?'] },
-  { id: 'patch-hole', name: 'Patch a hole or worn area', price: '$15', turnaround: '2–3 days', questions: ['Where is the damage and roughly how large is it?'] },
-  { id: 'zipper', name: 'Fix zipper', price: '$20', turnaround: '2–3 days', questions: ['What type of garment is this, and does the zipper need a slider repair or full replacement?'] },
+  { id: 'button-byo', name: 'Reattach / replace button (bring your own)', price: '$15', questions: [] },
+  // { id: 'button-shop', name: 'Reattach / replace button (shop supplied)', price: '$4', questions: ['What color or style should the replacement button be?'] },
+  // { id: 'jeans-tack', name: 'Install jeans tack button or snap', price: '$6', questions: ['What hardware needs replacing?'] },
+  { id: 'fix-seam', name: 'Fix rip stitch / small seam', price: '$12', questions: ['Where is the open seam or rip located?'] },
+  { id: 'patch-hole', name: 'Patch a hole or worn area', price: '$15', questions: ['Where is the damage and roughly how large is it?'] },
+  { id: 'zipper', name: 'Fix zipper', price: '$18', questions: ['What type of garment is this, and does the zipper need a slider repair or full replacement?'] },
 
   // Garment Care
-  { id: 'dry-cleaning', name: 'Dry cleaning', price: '$20', turnaround: '2–3 days', questions: ['What type of clothing are we having cleaned, and are there any stains? Please specifiy.'] },
+  { id: 'dry-cleaning', name: 'Dry cleaning', price: '$30', questions: ['What type of clothing are we having cleaned, and are there any stains? Please specifiy.'] },
 ]
 
 export const sampleOrders: Order[] = [

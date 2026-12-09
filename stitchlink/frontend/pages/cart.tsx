@@ -2,8 +2,7 @@
 
 import { ArrowLeft } from 'lucide-react'
 import type { CustomerCartItem } from './customer-types'
-
-export const TEMPORARY_PICKUP_FEE = 10
+import { MULTI_ITEM_PICKUP_DISCOUNT_PERCENT, pickupFeeCents, taxCents } from '../../backend/data/pricing'
 
 type CartPageProps = {
   cart: CustomerCartItem[]
@@ -26,10 +25,11 @@ export function CartPage({
   onEdit,
 }: CartPageProps) {
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
-  const pickupFee = cart.length > 1 ? 0 : cart.length === 1 ? TEMPORARY_PICKUP_FEE : 0
-  const total = subtotal + pickupFee
+  const pickupFee = pickupFeeCents(cart.length) / 100
+  const tax = taxCents(Math.round((subtotal + pickupFee) * 100)) / 100
+  const total = subtotal + pickupFee + tax
 
-    const cardStyle: React.CSSProperties = {
+  const cardStyle: React.CSSProperties = {
     padding: '32px 28px',
     marginBottom: '24px',
     background: '#fffdfb',
@@ -38,7 +38,7 @@ export function CartPage({
     boxShadow: '0 4px 20px rgba(51, 31, 15, 0.04)',
   }
 
-return (
+  return (
     <main
       style={{
         width: '100%',
@@ -141,14 +141,26 @@ return (
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#634d3f', fontSize: '15px' }}>
-                  <span>Pickup & delivery</span>
+                  <span>
+                    Pickup and return
+                    {cart.length > 1 ? ` (${MULTI_ITEM_PICKUP_DISCOUNT_PERCENT}% discount)` : ''}
+                  </span>
                   <strong>${pickupFee.toFixed(2)}</strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#634d3f', fontSize: '15px' }}>
+                  <span>Sales tax (7.75%)</span>
+                  <strong>${tax.toFixed(2)}</strong>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#331f0f', fontSize: '18px', fontWeight: 600, borderTop: '1px solid rgba(186, 154, 136, 0.2)', paddingTop: '10px' }}>
                   <span>Total</span>
                   <strong>${total.toFixed(2)}</strong>
                 </div>
+
+                <small style={{ color: '#8c7668', fontSize: '13px' }}>
+                  If you pay by card, a card processing fee (2.9% + $0.30) is added at checkout.
+                </small>
               </div>
 
               <button
