@@ -14,7 +14,8 @@ type TrackOrderPageProps = {
   autoLookup?: boolean
   // Signed-in (non-guest) customer id. Photos are private, so they are only shown to the order's owner.
   viewerId?: string
-  onBackHome?: () => void
+  // Goes to the customer Home page (same as the StitchLink logo in the header).
+  onHome: () => void
 }
 
 // Fields the spec wants that the lookup may not return yet.
@@ -49,23 +50,25 @@ export function TrackOrderPage({
   setOrderCode,
   autoLookup = false,
   viewerId,
-  onBackHome,
+  onHome,
 }: TrackOrderPageProps) {
   const [submittedOrderCode, setSubmittedOrderCode] = useState(() =>
     autoLookup ? orderCode.trim().toUpperCase() : ''
   )
   const {
-  data: order,
-  error,
-  isLoading,
-} = useSWR<PublicTrackingOrder | undefined>(
-  submittedOrderCode ? `public-tracking-${submittedOrderCode}` : null,
-  () => getPublicTrackingOrder(submittedOrderCode),
-  {
-    refreshInterval: latest => (latest?.status === 'Completed' ? 0 : 15000),
-    revalidateOnFocus: true,
-  }
-)
+    data: order,
+    error,
+    isLoading,
+  } = useSWR<PublicTrackingOrder | undefined>(
+    submittedOrderCode ? `public-tracking-${submittedOrderCode}` : null,
+    () => getPublicTrackingOrder(submittedOrderCode),
+    {
+      // Stop polling when the order is completed or wasn't found.
+      refreshInterval: latest =>
+        !latest || latest.status === 'Completed' ? 0 : 15000,
+      revalidateOnFocus: true,
+    }
+  )
   // The public tracking record has no photos. If the viewer is signed in, try their own copy of
   // the order (one read, not repeated); anyone else simply sees no photos.
   const { data: ownOrder } = useSWR(
@@ -94,15 +97,31 @@ export function TrackOrderPage({
     setSubmittedOrderCode(orderCode.trim().toUpperCase())
   }
 
+  const homeButton = (
+    <button
+      type="button"
+      className="button"
+      onClick={onHome}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '4px',
+        width: 'auto',
+        minHeight: 0,
+        margin: '20px 0',
+        padding: '6px 14px',
+        fontSize: '1.1rem',
+      }}
+    >
+      <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span>Back to Home
+    </button>
+  )
+
   return (
     <main className="flow-page">
       <section className="flow-card">
-        {onBackHome && (
-          <button className="back-button" type="button" onClick={onBackHome}>
-            <ArrowLeft aria-hidden="true" size={18} />
-            Back to Home
-          </button>
-        )}
+        {homeButton}
+
         <p className="eyebrow">Private order tracking</p>
         <h1>Track your order</h1>
 
@@ -187,6 +206,8 @@ export function TrackOrderPage({
             )}
           </div>
         )}
+
+        {homeButton}
       </section>
     </main>
   )
