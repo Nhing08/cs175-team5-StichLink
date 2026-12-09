@@ -23,6 +23,8 @@ type CustomerExperienceProps = {
   navKey?: number
   cart: CustomerCartItem[]
   setCart: Dispatch<SetStateAction<CustomerCartItem[]>>
+  // Goes to the Profile page. Handled by the parent, same as the header's Profile button.
+  onProfile?: () => void
   onViewOrders: () => void
 }
 
@@ -35,6 +37,7 @@ export function CustomerExperience({
   navKey = 0,
   cart,
   setCart,
+  onProfile,
   onViewOrders,
 }: CustomerExperienceProps) {
   const [view, setView] = useState<CustomerView>(
@@ -54,16 +57,16 @@ export function CustomerExperience({
 
   useEffect(() => {
     if (externalView) {
-    setView(externalView)
-    if (externalView === 'questions' && !selected) {
-      setSelected({
-        service: undefined as any,
-        garment: '',
-        material: '',
-        answers: {},
-      })
+      setView(externalView)
+      if (externalView === 'questions' && !selected) {
+        setSelected({
+          service: undefined as any,
+          garment: '',
+          material: '',
+          answers: {},
+        })
+      }
     }
-  }
   }, [externalView, navKey])
 
   useEffect(() => {
@@ -155,12 +158,24 @@ export function CustomerExperience({
         setOrderCode={setOrderCode}
         autoLookup={trackFromLink}
         viewerId={profile?.id}
+        onHome={() => {
+          setTrackFromLink(false)
+          window.history.replaceState(null, '', window.location.pathname)
+          setView('home')
+        }}
       />
     )
   }
 
   if (view === 'history') {
-    return <OrderHistoryPage profile={profile} onSignIn={onSignIn} />
+    return (
+      <OrderHistoryPage
+        profile={profile}
+        onSignIn={onSignIn}
+        onHome={() => setView('home')}
+        onProfile={onProfile ?? (() => setView('home'))}
+      />
+    )
   }
 
   return (
