@@ -1,12 +1,23 @@
 'use client'
 
 import { ORDER_STATUSES, type Order, type Status } from '../types'
-import { OrderPhotoGallery } from '../components/order-photos'
 import { STATUS_STEPS, statusIndex } from '../../backend/status'
+import { describePayment } from '../checkout/payment'
+
+type Address = { street?: string; city?: string; postcode?: string }
 
 type OrderInfoPageProps = {
   order: Order
   onBack: () => void
+  // The address saved in the customer's profile, used when the order has none saved.
+  profileAddress?: Address | null
+}
+
+// Older orders (and orders without pickup/return) have no address saved,
+// so this accepts undefined and returns '' in that case.
+function formatAddress(address?: Address | null) {
+  if (!address) return ''
+  return [address.street, address.city, address.postcode].filter(Boolean).join(', ')
 }
 
 function formatDate(value: unknown): string {
@@ -30,7 +41,7 @@ function formatDate(value: unknown): string {
 
 const money = (n?: number) => `$${Number(n ?? 0).toFixed(2)}`
 
-export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
+export function OrderInfoPage({ order, onBack, profileAddress }: OrderInfoPageProps) {
   const currentStep = statusIndex(order.status)
 
   const contactName = order.contact
@@ -39,12 +50,39 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
   const contactEmail = order.contact?.email ?? order.email ?? '—'
   const contactPhone = order.contact?.phone ?? order.phone ?? '—'
 
+  // Use the address saved on the order; if it has none, use the profile address.
+  const fallbackAddress = formatAddress(profileAddress)
+  const pickupAddress = formatAddress(order.pickupAddress) || fallbackAddress
+  const returnAddress = formatAddress(order.returnAddress) || fallbackAddress
+
+  // Assumes describePayment(order) returns { method, status }, for example
+  // { method: 'Pay at pickup', status: 'Unpaid (due at pickup)' }.
+  const payment = describePayment(order)
+
+  const backButton = (
+    <button
+      type="button"
+      className="button"
+      onClick={onBack}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '4px',
+        width: 'auto',
+        minHeight: 0,
+        margin: '20px 0',
+        padding: '10px 0',
+        fontSize: '1.2rem',
+      }}
+    >
+      <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span> Back to order history
+    </button>
+  )
+
   return (
     <main className="flow-page">
       <section className="flow-card order-info-card">
-        <button className="back-button" type="button" onClick={onBack}>
-          Back to order history
-        </button>
+        {backButton}
         <p className="eyebrow">Order details</p>
         <h1>{order.id}</h1>
 
@@ -99,6 +137,17 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
           </section>
         </div>
 
+        <section className="order-info-addresses">
+          <h2>Addresses</h2>
+          <dl>
+            <dt>Pickup address</dt>
+            <dd>{pickupAddress || 'Not provided'}</dd>
+
+            <dt>Return address</dt>
+            <dd>{returnAddress || 'Not provided'}</dd>
+          </dl>
+        </section>
+
         <section className="order-items-detail">
           <h2>Items and instructions</h2>
 
@@ -122,7 +171,7 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
                     )
                   )}
 
-                  {item.photoUrl && !item.photos && (
+                  {item.photoUrl && (
                     <img
                       className="order-item-photo"
                       src={item.photoUrl}
@@ -156,13 +205,13 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
             </div>
           ) : null
         })()}
-        <OrderPhotoGallery orderId={order.id} items={order.items} />
-
         <div className="order-info-payment">
           <span>Total cost</span>
           <strong>{money(order.price)}</strong>
+          <span>Payment method</span>
+          <strong>{payment.method}</strong>
           <span>Payment status</span>
-          <strong>{order.paymentStatus ?? 'Unpaid'}</strong>
+          <strong>{payment.status}</strong>
         </div>
 
         {order.status === 'Action Needed' && (
@@ -176,6 +225,8 @@ export function OrderInfoPage({ order, onBack }: OrderInfoPageProps) {
             We couldn&apos;t determine this order&apos;s current status.
           </p>
         )}
+
+        {backButton}
       </section>
     </main>
   )
