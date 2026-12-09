@@ -53,7 +53,7 @@ export function OrderHistoryPage({ profile, onSignIn, onHome, onProfile }: Order
 
   const profileButton = (
     <button type="button" className="button" onClick={onProfile} style={backButtonStyle}>
-      <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span> Back to Profile
+      {/* <span aria-hidden="true" style={{ fontSize: '1.1em' }}>←</span> Back to Profile */}
     </button>
   )
 
