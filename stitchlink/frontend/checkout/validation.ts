@@ -5,7 +5,6 @@ export type CheckoutFormValues = {
   lastName: string
   email: string
   phone: string
-  pickupDate: string
   pickupAddress: Address
   sameReturnAddress: boolean
   returnAddress: Address
@@ -17,7 +16,6 @@ export type CheckoutErrors = Partial<{
   contact: string
   email: string
   phone: string
-  pickupDate: string
   pickupStreet: string
   pickupCity: string
   pickupPostcode: string
@@ -67,7 +65,7 @@ function validateAddress(address: Address, prefix: 'pickup' | 'return', errors: 
   else if (!POSTCODE_PATTERN.test(postcode)) errors[key('Postcode')] = 'Enter a 5-digit ZIP code.'
 }
 
-export function validateCheckoutForm(values: CheckoutFormValues, today: string): CheckoutErrors {
+export function validateCheckoutForm(values: CheckoutFormValues): CheckoutErrors {
   const errors: CheckoutErrors = {}
   const email = values.email.trim()
   const phone = values.phone.trim()
@@ -82,9 +80,6 @@ export function validateCheckoutForm(values: CheckoutFormValues, today: string):
     if (email && !isValidEmail(email)) errors.email = 'Enter a valid email address, like name@example.com.'
     if (phone && !isValidPhone(phone)) errors.phone = 'Enter a valid phone number, like (951) 555-0123.'
   }
-
-  if (!values.pickupDate) errors.pickupDate = 'Choose a pickup date.'
-  else if (values.pickupDate < today) errors.pickupDate = 'Pickup date cannot be in the past.'
 
   validateAddress(values.pickupAddress, 'pickup', errors)
   if (!values.sameReturnAddress) validateAddress(values.returnAddress, 'return', errors)

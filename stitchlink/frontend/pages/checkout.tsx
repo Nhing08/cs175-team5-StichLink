@@ -8,10 +8,13 @@ import { createCustomerOrder } from '../../database/repositories/orders'
 import { OrderPhotoGallery } from '../components/order-photos'
 import type { Address, Order, OrderItem, UserProfile } from '../types'
 import type { CustomerCartItem } from './customer-types'
-import { PICKUP_FEE_CENTS } from './cart'
-import { localDateString } from '../checkout/local-date'
-import { taxCents } from '../../backend/data/pricing'
-import { CARD_PAYMENTS_AVAILABLE, estimateCardFee } from '../checkout/payment'
+import {
+  cardFeeCents,
+  MULTI_ITEM_PICKUP_DISCOUNT_PERCENT,
+  pickupFeeCents,
+  taxCents,
+} from '../../backend/data/pricing'
+import { CARD_PAYMENTS_AVAILABLE } from '../checkout/payment'
 import { confirmCardPayment, startCardCheckout } from '../checkout/card-checkout'
 import { formatAddress } from '../checkout/address'
 import {
@@ -65,7 +68,6 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [pickupDate, setPickupDate] = useState(() => localDateString())
   const [savedOrderId, setSavedOrderId] = useState('')
   const [savedPaymentMethod, setSavedPaymentMethod] = useState<'card' | 'pay-at-pickup'>('card')
   const [notificationError, setNotificationError] = useState('')
@@ -79,13 +81,12 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
   const attemptId = useRef<string | null>(null)
   const submissionLock = useRef(false)
 
-  const today = localDateString()
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0)
-  const pickupFee = cart.length === 1 ? PICKUP_FEE_CENTS : 0
+  const pickupFee = pickupFeeCents(cart.length) / 100
   const tax = taxCents(Math.round((subtotal + pickupFee) * 100)) / 100
   const total = subtotal + pickupFee + tax
-  // Estimate only; the payments server works out the real fee when card checkout starts.
-  const cardFee = paymentChoice === 'card' ? estimateCardFee(total) : 0
+  // Same cardFeeCents the payments server uses, so this matches what Stripe charges.
+  const cardFee = paymentChoice === 'card' ? cardFeeCents(Math.round(total * 100)) / 100 : 0
 
   const nameParts = (profile?.name ?? '').trim().split(' ')
   const defaultFirstName = nameParts[0] ?? ''
@@ -127,12 +128,10 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
         lastName: text('lastName'),
         email: text('email'),
         phone: text('phone'),
-        pickupDate: text('pickupDate'),
         pickupAddress,
         sameReturnAddress: useSameAddress,
         returnAddress,
-      },
-      today
+      }
     )
     setErrors(found)
     if (Object.keys(found).length) {
@@ -156,10 +155,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
         lastName: text('lastName').trim(),
         email: text('email').trim(),
         phone: text('phone').trim(),
-        pickupDate: text('pickupDate'),
       }
-
-      setPickupDate(contact.pickupDate)
 
       const paymentMethod =
         form.get('paymentMethod') === 'pay-at-pickup' ? 'pay-at-pickup' : 'card'
@@ -223,7 +219,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
             : `${orderItems.length} garments`,
         service: orderItems.map(item => item.service).join(', '),
         price: session.totalCents / 100,
-        pickup: contact.pickupDate,
+        pickup: '',
         status: 'Order Received',
         paymentStatus: paymentMethod === 'pay-at-pickup' ? 'Pay at pickup' : 'Unpaid',
         payment: {
@@ -420,20 +416,6 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
                 <FieldError id="err-email" message={errors.email} />
               </label>
 
-              <label>
-                Pickup date
-                <input
-                  name="pickupDate"
-                  type="date"
-                  min={today}
-                  value={pickupDate}
-                  onChange={event => setPickupDate(event.target.value)}
-                  aria-invalid={Boolean(errors.pickupDate)}
-                  aria-describedby={errors.pickupDate ? 'err-pickupDate' : undefined}
-                />
-                <FieldError id="err-pickupDate" message={errors.pickupDate} />
-              </label>
-
               <fieldset className="address-fieldset">
                 <legend>Pickup address</legend>
                 <label>
@@ -524,7 +506,7 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
 
               <p className="checkout-location-note">
                 Pickup and return delivery are currently available in Riverside
-                only.
+                only. We will confirm your pickup and return days after you order.
               </p>
 
               <fieldset className="payment-options">
@@ -570,8 +552,8 @@ export function CheckoutPage({ cart, profile, onBack, onOrderSaved, onTrackOrder
 
                 <div className="cart-total">
                   <span>
-                    Pickup and return{' '}
-                    {cart.length > 1 ? '(waived)' : '(temporary fee)'}
+                    Pickup and return
+                    {cart.length > 1 ? ` (${MULTI_ITEM_PICKUP_DISCOUNT_PERCENT}% discount)` : ''}
                   </span>
                   <strong>${pickupFee.toFixed(2)}</strong>
                 </div>

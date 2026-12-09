@@ -26,8 +26,9 @@ import { OrderRow } from '../components/order-row'
 import type { Order, Service, Status, UserProfile } from '../types'
 import { OrderPhotoGallery, countOrderPhotos } from '../components/order-photos'
 import { sampleServices } from '../../backend/data/sample'
+import { MULTI_ITEM_PICKUP_DISCOUNT_PERCENT, pickupFeeCents, splitOrderTotal } from '../../backend/data/pricing'
 
-type OrderEdits = Partial<Pick<Order, 'notes' | 'price' | 'pickup' | 'pickupWindow'>>
+type OrderEdits = Partial<Pick<Order, 'notes' | 'price' | 'pickup' | 'pickupWindow' | 'estimatedReturn'>>
 
 type View = 'dashboard' | 'orders' | 'completed' | 'create' | 'profile' | 'settings'
 
@@ -55,6 +56,7 @@ function toDateInput(pickup: string) {
 }
 
 function formatPickupLabel(pickup: string) {
+  if (!pickup) return 'to be scheduled'
   if (/^\d{4}-\d{2}-\d{2}$/.test(pickup)) {
     return new Date(`${pickup}T00:00:00`).toLocaleDateString()
   }
@@ -359,22 +361,6 @@ function Orders({
   )
 }
 
-// Same flat fee the Stripe server charges on one-item card orders (PICKUP_FEE_CENTS in
-// payments-server/server.ts), in dollars.
-const CARD_PICKUP_FEE = 10
-
-function splitCardFee(
-  itemsSubtotal: number,
-  itemCount: number,
-  total: number
-): { pickup: number; fee: number } | null {
-  const pickup = itemCount === 1 ? CARD_PICKUP_FEE : 0
-  const subtotalCents = Math.round((itemsSubtotal + pickup) * 100)
-  const feeCents = Math.ceil((subtotalCents + 30) / (1 - 0.029)) - subtotalCents
-  if (subtotalCents + feeCents !== Math.round(total * 100)) return null
-  return { pickup, fee: feeCents / 100 }
-}
-
 function OrderDetails({
   order,
   onBack,
@@ -398,16 +384,24 @@ function OrderDetails({
     0
   )
   const feesAmount = order.items?.length ? Math.max(0, priceAmount - itemsSubtotal) : 0
-  const cardSplit =
-    order.payment?.method === 'card' ? splitCardFee(itemsSubtotal, order.items?.length ?? 0, priceAmount) : null
-  const pickupFee = cardSplit ? cardSplit.pickup : feesAmount
-  const feesLabel = order.payment?.method === 'card' ? 'Pickup, return and card fees' : 'Pickup and return fee'
-  const taxableAmount = itemsSubtotal + pickupFee
-  const taxAmount = taxableAmount * 0.0775
-  const totalAmount = priceAmount + taxAmount
+  const itemCount = order.items?.length ?? 0
+  const paidByCard = order.payment?.method === 'card'
+  // The saved price is what the customer paid (items + pickup fee + 7.75% tax + card fee).
+  // splitOrderTotal breaks it back into those parts with the same rules checkout uses.
+  const split = itemCount ? splitOrderTotal(itemsSubtotal, itemCount, priceAmount, paidByCard, order.cardFee) : null
+  // The 20% discount label only applies to 2+ items at the current discounted fee.
+  const pickupLabel =
+    split && itemCount > 1 && Math.round(split.pickup * 100) === pickupFeeCents(itemCount)
+      ? `Pickup and return (${MULTI_ITEM_PICKUP_DISCOUNT_PERCENT}% discount)`
+      : 'Pickup and return'
+  // Only used when the saved total cannot be split (for example staff edited the price).
+  // The card fee is still kept on its own line when the order saved it.
+  const savedCardFee = paidByCard && order.cardFee ? order.cardFee : 0
+  const otherFees = Math.max(0, feesAmount - savedCardFee)
   const placed = formatPlaced(order)
   const checkoutPhone = getCheckoutPhone(order)
   const [pickup, setPickup] = useState(toDateInput(order.pickupWindow?.date ?? order.pickup))
+  const [returnDate, setReturnDate] = useState(toDateInput(order.estimatedReturn ?? ''))
   const [price, setPrice] = useState(priceAmount.toFixed(2))
   const [notes, setNotes] = useState(order.notes ?? '')
   const [formError, setFormError] = useState('')
@@ -416,9 +410,10 @@ function OrderDetails({
 
   useEffect(() => {
     setPickup(toDateInput(order.pickupWindow?.date ?? order.pickup))
+    setReturnDate(toDateInput(order.estimatedReturn ?? ''))
     setPrice((Number(order.price) || 0).toFixed(2))
     setNotes(order.notes ?? '')
-  }, [order.pickup, order.pickupWindow?.date, order.price, order.notes])
+  }, [order.pickup, order.pickupWindow?.date, order.estimatedReturn, order.price, order.notes])
 
   async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -429,6 +424,14 @@ function OrderDetails({
     }
     if (pickup && !/^\d{4}-\d{2}-\d{2}$/.test(pickup)) {
       setFormError('Choose a valid pickup date.')
+      return
+    }
+    if (returnDate && !/^\d{4}-\d{2}-\d{2}$/.test(returnDate)) {
+      setFormError('Choose a valid return date.')
+      return
+    }
+    if (pickup && returnDate && returnDate < pickup) {
+      setFormError('The return date cannot be before the pickup date.')
       return
     }
 
@@ -444,6 +447,7 @@ function OrderDetails({
         end: order.pickupWindow?.end || '17:00',
       }
     }
+    if (returnDate) changes.estimatedReturn = returnDate
 
     setFormError('')
     setBusy('save')
@@ -552,29 +556,47 @@ function OrderDetails({
 
         <section className="detail-card order-summary-card">
           <h3>Order summary</h3>
-          {feesAmount > 0.005 ? (
+          {split ? (
             <>
               <p>
                 <span>Items</span>
                 <strong>${itemsSubtotal.toFixed(2)}</strong>
               </p>
-              {cardSplit ? (
-                <>
-                  {pickupFee > 0.005 && (
-                    <p>
-                      <span>Pickup and return fee</span>
-                      <strong>${pickupFee.toFixed(2)}</strong>
-                    </p>
-                  )}
-                  <p>
-                    <span>Card processing fee</span>
-                    <strong>${cardSplit.fee.toFixed(2)}</strong>
-                  </p>
-                </>
-              ) : (
+              {split.pickup > 0 && (
                 <p>
-                  <span>{feesLabel}</span>
-                  <strong>${feesAmount.toFixed(2)}</strong>
+                  <span>{pickupLabel}</span>
+                  <strong>${split.pickup.toFixed(2)}</strong>
+                </p>
+              )}
+              {split.taxed && (
+                <p>
+                  <span>Sales tax (7.75%)</span>
+                  <strong>${split.tax.toFixed(2)}</strong>
+                </p>
+              )}
+              {split.cardFee > 0 && (
+                <p>
+                  <span>Card processing fee (2.9% + $0.30)</span>
+                  <strong>${split.cardFee.toFixed(2)}</strong>
+                </p>
+              )}
+            </>
+          ) : feesAmount > 0.005 ? (
+            <>
+              <p>
+                <span>Items</span>
+                <strong>${itemsSubtotal.toFixed(2)}</strong>
+              </p>
+              {otherFees > 0.005 && (
+                <p>
+                  <span>Pickup, return and tax</span>
+                  <strong>${otherFees.toFixed(2)}</strong>
+                </p>
+              )}
+              {savedCardFee > 0 && (
+                <p>
+                  <span>Card processing fee (2.9% + $0.30)</span>
+                  <strong>${savedCardFee.toFixed(2)}</strong>
                 </p>
               )}
             </>
@@ -584,14 +606,10 @@ function OrderDetails({
               <strong>${priceAmount.toFixed(2)}</strong>
             </p>
           )}
-          <p>
-            <span>Tax</span>
-            <strong>${taxAmount.toFixed(2)}</strong>
-          </p>
 
           <p className="order-total">
             <span>Total</span>
-            <strong>${totalAmount.toFixed(2)}</strong>
+            <strong>${priceAmount.toFixed(2)}</strong>
           </p>
           <p>
             <span>Payment method</span>
@@ -679,6 +697,16 @@ function OrderDetails({
           {!pickup && order.pickup && (
             <p>Saved pickup: {formatPickupLabel(order.pickup)}</p>
           )}
+          <label>
+            Return date
+            <input
+              type="date"
+              value={returnDate}
+              min={pickup || undefined}
+              onChange={event => setReturnDate(event.target.value)}
+            />
+          </label>
+          <p>Customers only see the pickup and return days you save here.</p>
           <label>
             Price
             <input
@@ -798,13 +826,6 @@ function Profile({
                     updateServiceField(index, 'price', event.target.value)
                   }
                 />
-                <input
-                  aria-label={`Service ${index + 1} turnaround`}
-                  value={service.turnaround}
-                  onChange={event =>
-                    updateServiceField(index, 'turnaround', event.target.value)
-                  }
-                />
                 <button
                   className="table-action"
                   type="button"
@@ -821,7 +842,6 @@ function Profile({
               <>
                 <span>{service.name}</span>
                 <span>{service.price}</span>
-                <span>{service.turnaround}</span>
               </>
             )}
           </div>
@@ -837,7 +857,6 @@ function Profile({
                 {
                   name: 'New Service',
                   price: '$20',
-                  turnaround: '2–3 days',
                 },
               ])
             }
@@ -1035,6 +1054,9 @@ export function Workspace({
     const updates: string[] = []
     if (changes.pickup && changes.pickup !== before?.pickup) {
       updates.push(`pickup date is ${formatPickupLabel(changes.pickup)}`)
+    }
+    if (changes.estimatedReturn && changes.estimatedReturn !== before?.estimatedReturn) {
+      updates.push(`return date is ${formatPickupLabel(changes.estimatedReturn)}`)
     }
     if (changes.price !== undefined && changes.price !== Number(before?.price)) {
       updates.push(`price is $${changes.price.toFixed(2)}`)

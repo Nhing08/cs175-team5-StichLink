@@ -222,7 +222,6 @@ export function CustomerExperience({
                   ? `${service.price} / button`
                   : service.price}
               </strong>
-              <small>{service.turnaround}</small>
             </button>
           ))}
         </div>
